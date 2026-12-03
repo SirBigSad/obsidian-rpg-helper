@@ -116,6 +116,28 @@ th{background:var(--field);font-weight:600;white-space:nowrap}
 .toc ol{margin:6px 0 2px;padding-left:22px}
 .toc li{margin:4px 0}
 .acts{display:flex;gap:6px;flex:none;align-items:center}
+.crumbs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin:-18px -16px 0;padding:6px 8px;display:flex;align-items:center;gap:4px}
+.crumbback{border:0;background:none;color:var(--accent);font-size:1.5rem;line-height:1;min-height:40px;min-width:40px;padding:0;flex:none}
+.trail{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;font-size:.9rem;scrollbar-width:none;flex:1;min-width:0;padding-right:8px}
+.trail::-webkit-scrollbar{display:none}
+.trail .sep{color:var(--muted)}
+.trail .here{color:var(--muted);font-weight:600}
+.trail button.inl{min-height:40px}
+@keyframes inR{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
+@keyframes inL{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+@keyframes inF{from{opacity:0}to{opacity:1}}
+.goR{animation:inR .16s ease-out}.goL{animation:inL .16s ease-out}.goF{animation:inF .12s ease-out}
+@media (prefers-reduced-motion: reduce){.goR,.goL,.goF{animation:none}}
+.h2row{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);margin-top:8px}
+.wiki .h2row h2{border:0;margin:0;flex:1;min-width:0}
+button.secedit{border:0;background:none;color:var(--accent);font-size:.82rem;font-weight:600;min-height:32px;padding:0 2px;flex:none}
+.ibhead{position:relative}
+.ibhead button.secedit{position:absolute;right:8px;top:2px}
+.sibs{display:flex;gap:8px}
+.sibs button{flex:1 1 0;min-width:0;font-weight:500;background:var(--field);display:flex;flex-direction:column;align-items:flex-start;gap:0;text-align:left;padding:8px 12px}
+.sibs button.nx{align-items:flex-end;text-align:right}
+.sibs button span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sibs .hint{font-size:.72rem}
 .kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 button.kind{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;font-weight:500;background:var(--field);min-height:48px;min-width:0}
 button.kind span:first-child{overflow-wrap:anywhere;min-width:0}
@@ -213,6 +235,7 @@ button.small.primary{font-weight:600}
 })();
 </script>
 <main>
+  <div class="crumbs" id="crumbs" hidden></div>
   <div id="home" class="stack">
     <header>
       <h1>RPG Wiki Page Builder</h1>
@@ -228,7 +251,6 @@ button.small.primary{font-weight:600}
   </div>
 
   <div id="read" class="stack" hidden>
-    <button class="link" id="rback" type="button">‹ Back</button>
     <div id="readbody" class="stack"></div>
   </div>
 
@@ -566,16 +588,23 @@ function syncVault(){
   var bits=[]; if(added) bits.push(added+' new'); if(updated) bits.push(updated+' updated'); if(kept) bits.push(kept+' with unsaved changes here');
   homeNote=(bits.length?'Read from your vault: '+bits.join(', ')+'. ':'Up to date with your vault. ')+Object.keys(FILES).length+' notes can be read on the Wiki tab.';
 }
-function saveToVault(force){
-  if(needName()) return;
+function vaultWrite(force){   // 'ok', 'conflict' or 'fail'
   var path=pagePath(), md=currentMd(), existing=null;
   try{existing=vault.read(path);}catch(e){}
   // only ask when the note in the vault holds writing this page would wipe out
-  if(existing!=null&&!force&&cur.sync!==hashText(existing)&&hashText(existing)!==hashText(md)&&anyFilled(T,parseMarkdown(T,existing))){conflict=path; renderStep(); return;}
+  if(existing!=null&&!force&&cur.sync!==hashText(existing)&&hashText(existing)!==hashText(md)&&anyFilled(T,parseMarkdown(T,existing))){conflict=path; return 'conflict';}
   var ok=false; try{ok=vault.write(path,md);}catch(e){}
-  if(!ok){toast('It could not be saved into the vault. Check the folder is still connected, or use Copy page.',true); return;}
-  var old=cur.path&&cur.path.toLowerCase()!==path.toLowerCase()?cur.path:null;
+  if(!ok) return 'fail';
+  cur.old=cur.path&&cur.path.toLowerCase()!==path.toLowerCase()?cur.path:null;
   cur.sync=hashText(md); cur.path=path; conflict=null; FILES[path]=md; indexNotes();
+  return 'ok';
+}
+function saveToVault(force){
+  if(needName()) return;
+  var path=pagePath(), r=vaultWrite(force);
+  if(r==='conflict'){renderStep(); return;}
+  if(r==='fail'){toast('It could not be saved into the vault. Check the folder is still connected, or use Copy page.',true); return;}
+  var old=cur.old;
   copied(old?'Saved as '+path+'. The old note, '+old+', is still in your vault.':'Saved to your vault.');
 }
 function loadFromVault(){
@@ -594,16 +623,17 @@ function restoreBackup(text){
 }
 
 /* ================= the map ================= */
+var ONLY=false;   // editing a single section opened from an article
 var STACK=[], TAB=store.get('rpgwiki-tab','build');
 function setView(v){
   ['home','wiki','new','edit','read','loose'].forEach(function(n){$(n).hidden=(n!==v);});
   $('tabs').hidden=(v==='edit');
   ['build','wiki','new','loose'].forEach(function(n){$('tab-'+n).className=(n===TAB?'on':'');});
-  var bl='‹ '+backLabel(); ['back','rback'].forEach(function(id){$(id).textContent=bl;});
+  $('back').textContent='‹ '+backLabel();
   var le=looseEnds(), c=le.missing.length+le.gaps.length+le.levels.length, lc=$('loosecount');
   lc.hidden=!c; lc.textContent=String(c);
 }
-function setTab(t){TAB=t; store.set('rpgwiki-tab',t==='new'?'build':t); STACK=[]; show(null);}
+function setTab(t){DIR=0; TAB=t; store.set('rpgwiki-tab',t==='new'?'build':t); STACK=[]; show(null);}
 var TABNAME={build:'Home',wiki:'Wiki','new':'New page',loose:'Loose ends'};
 function backLabel(){   // says where Back goes
   var d=STACK[STACK.length-2];
@@ -641,27 +671,68 @@ function leaveEdit(){
   if(cur&&(cur.fresh||!started(cur))){delete PAGES[cur.id]; savePages();}
   cur=null; store.set('rpgwiki-cur',null);
 }
+var DIR=0, BASEY={};   // DIR: 1 going deeper, -1 coming back, 0 changing tab
+function arrive(){
+  var el=null; ['home','wiki','new','edit','read','loose'].forEach(function(n){ if(!$(n).hidden) el=$(n); });
+  if(!el) return;
+  el.classList.remove('goR','goL','goF'); void el.offsetWidth; el.classList.add(DIR>0?'goR':DIR<0?'goL':'goF');
+}
+function crumbs(d){
+  var bar=$('crumbs'); bar.textContent='';
+  var on=d&&((d.v==='read'&&PAGES[d.id])||d.v==='note'||(d.v==='wiki'&&d.dir));
+  bar.hidden=!on; if(!on) return;
+  bar.appendChild(h('button',{type:'button',cls:'crumbback',id:'rback','aria-label':'Back to '+backLabel(),text:'‹',onclick:goBack}));
+  var trail=h('div',{cls:'trail',id:'trail'});
+  var add=function(text,fn){
+    if(trail.childNodes.length) trail.appendChild(h('span',{cls:'sep',text:'›'}));
+    trail.appendChild(fn?h('button',{type:'button',cls:'inl',text:text,onclick:fn}):h('span',{cls:'here',text:text}));
+  };
+  add('Wiki',function(){DIR=-1; STACK=[]; TAB='wiki'; show(null);});
+  var path=d.v==='wiki'?d.dir:d.v==='note'?d.path:pathOf(PAGES[d.id]);
+  var segs=(d.v==='wiki'?path:dirName(path)).split('/').filter(Boolean), acc='';
+  segs.forEach(function(seg,i){
+    acc=(acc?acc+'/':'')+seg; var target=acc;
+    add(showName(seg),(d.v==='wiki'&&i===segs.length-1)?null:function(){goUp(target);});
+  });
+  if(d.v!=='wiki') add(d.v==='note'?baseName(path):label(PAGES[d.id]),null);
+  bar.appendChild(trail); trail.scrollLeft=99999;
+}
+function goUp(dir){   // up the vault's folders, wherever you came from
+  DIR=-1;
+  for(var i=STACK.length-1;i>=0;i--){
+    if(STACK[i].v==='wiki'&&STACK[i].dir===dir){STACK.length=i+1; show(STACK[i]); window.scrollTo(0,STACK[i].y||0); return;}
+  }
+  TAB='wiki'; STACK=[{v:'wiki',dir:dir}]; show(STACK[0]);
+}
 function show(d){
+  crumbs(d);
   if(!d){
     leaveEdit();
     if(TAB==='wiki'){setView('wiki'); renderWiki({});}
     else if(TAB==='loose'){setView('loose'); renderLoose();}
     else if(TAB==='new'){setView('new'); renderNew();}
     else{setView('home'); renderHome();}
-    window.scrollTo(0,0); return;
+    window.scrollTo(0,0); arrive(); return;
   }
-  if(d.v==='edit'){ if(!PAGES[d.id]) return goBack(); if(cur&&cur.id!==d.id) leaveEdit(); startEdit(d); return; }
+  if(d.v==='edit'){ if(!PAGES[d.id]) return goBack(); if(cur&&cur.id!==d.id) leaveEdit(); startEdit(d); arrive(); return; }
   leaveEdit();
   if(d.v==='read'){ if(!PAGES[d.id]) return goBack(); setView('read'); renderRead(PAGES[d.id]); }
   else if(d.v==='note'){setView('read'); renderNote(d.path);}
   else if(d.v==='wiki'){setView('wiki'); renderWiki(d);}
   else if(d.v==='loose'){setView('loose'); renderLoose();}
   else if(d.v==='make'){setView('loose'); renderMake(d);}
-  window.scrollTo(0,0);
+  window.scrollTo(0,0); arrive();
 }
-function nav(d){STACK.push(d); show(d);}
-function goBack(){STACK.pop(); show(STACK[STACK.length-1]);}
-function showHome(){STACK=[]; show(null);}
+function nav(d){
+  var top=STACK[STACK.length-1]; if(top) top.y=window.scrollY; else BASEY[TAB]=window.scrollY;   // remember where you were
+  DIR=1; STACK.push(d); show(d);
+}
+function goBack(){
+  DIR=-1; STACK.pop(); var d=STACK[STACK.length-1]; show(d);
+  window.scrollTo(0,(d?d.y:BASEY[TAB])||0);                                                       // and put you back there
+}
+function swap(d){DIR=d.dir||1; STACK.pop(); STACK.push(d); show(d);}   // sideways to a neighbouring page; Back still returns to the list
+function showHome(){DIR=0; STACK=[]; show(null);}
 window.__back=function(){ if(STACK.length){goBack(); return true;} return false; };   // the phone's back button
 function openPage(id,typeName,pre){
   var made=false;
@@ -670,7 +741,7 @@ function openPage(id,typeName,pre){
     if(pre){ if(pre.name) np.name=pre.name; Object.keys(pre.props||{}).forEach(function(k){np.st.props[k]=pre.props[k];}); }
     PAGES[id]=np; made=true;
   }
-  nav({v:'edit',id:id,first:made,step:pre&&pre.step});
+  nav({v:'edit',id:id,first:made,step:pre&&pre.step,sec:pre&&pre.sec,only:pre&&pre.only});
 }
 function openAny(p){ if(started(p)) nav({v:'read',id:p.id}); else openPage(p.id,p.type); }
 function startEdit(d){
@@ -685,6 +756,8 @@ function startEdit(d){
   if(!T.single) T.sections.forEach(function(S,si){ if(S.depth) FLOW.push({k:'sec',si:si,extra:true}); });
   pos=d.first?0:(started(cur)?finishPos():0);
   if(d.step) FLOW.forEach(function(v,i){ if(v.k===d.step) pos=i; });
+  if(d.sec!=null) FLOW.forEach(function(v,i){ if(v.k==='sec'&&v.si===d.sec) pos=i; });
+  ONLY=!!d.only;
   store.set('rpgwiki-cur',id);
   setView('edit');
   fillNames(); renderStep();
@@ -989,11 +1062,15 @@ function wikiTitle(){
 function renderWiki(d){
   var dir=(d&&d.dir)||'', head=$('wikihead'), box=$('wikibody'); head.textContent=''; box.textContent='';
   IX=nameIndex();
-  if(dir){
-    head.appendChild(h('button',{type:'button',cls:'link',text:'‹ '+backLabel(),onclick:goBack}));
-    head.appendChild(h('h1',{cls:'wtitle',text:showName(dir)}));
-    head.appendChild(h('p',{cls:'hint',text:dir.split('/').map(showName).join(' › ')}));
-  }else head.appendChild(h('h1',{cls:'wtitle',text:wikiTitle()}));
+  head.appendChild(h('h1',{cls:'wtitle',text:dir?showName(dir):wikiTitle()}));
+  if(!dir){
+    var rec=store.get('rpgwiki-seen',[]).map(function(pth){return entries().filter(function(e){return e.path.toLowerCase()===pth.toLowerCase();})[0];}).filter(Boolean).slice(0,5);
+    if(rec.length&&!$('q').value.trim()){
+      var chips=h('div',{cls:'chips',id:'seen'});
+      rec.forEach(function(e){chips.appendChild(h('button',{type:'button',text:baseName(e.path),onclick:function(){openEntry(e);}}));});
+      head.appendChild(h('p',{cls:'sublabel',text:'Recently opened'})); head.appendChild(chips);
+    }
+  }
   $('qwrap').hidden=!!dir;
   var q=dir?'':$('q').value.trim().toLowerCase();
   if(q){
@@ -1097,8 +1174,24 @@ function obsidianLink(path){
   var name=vaultOn()?vault.name():store.get('rpgwiki-vault','RPG World Wiki');
   return h('a',{cls:'btn',href:'obsidian://open?vault='+encodeURIComponent(name)+'&file='+encodeURIComponent(path.replace(/\.md$/i,'')),text:'Obsidian'});
 }
+function seen(path){
+  var l=store.get('rpgwiki-seen',[]).filter(function(x){return x.toLowerCase()!==path.toLowerCase();}); l.unshift(path); store.set('rpgwiki-seen',l.slice(0,8));
+}
+function siblings(art,path){
+  var dir=dirName(path), leaf=dir.slice(dir.lastIndexOf('/')+1).toLowerCase();
+  var list=listDir(dir).files.filter(function(e){return baseName(e.path).toLowerCase()!==leaf&&((e.page&&started(e.page))||FILES[e.path]!=null);});
+  var i=-1; list.forEach(function(e,k){ if(e.path.toLowerCase()===path.toLowerCase()) i=k; });
+  if(i<0||list.length<2) return;
+  var mk=function(e,dirn,cap,cls){
+    if(!e) return h('span',{style:'flex:1 1 0'});
+    var go=e.page&&started(e.page)?{v:'read',id:e.page.id,dir:dirn}:{v:'note',path:e.path,dir:dirn};
+    return h('button',{type:'button',cls:cls,onclick:function(){swap(go);}},h('span',{cls:'hint',text:cap}),h('span',{text:baseName(e.path)}));
+  };
+  art.appendChild(h('div',{cls:'sibs',id:'sibs'},mk(list[i-1],-1,'‹ Previous in '+showName(dir),'pv'),mk(list[i+1],1,'Next in '+showName(dir)+' ›','nx')));
+}
+function editSection(p,si,step){openPage(p.id,p.type,{sec:si,step:step,only:true});}
 function renderRead(p){
-  var t=BY[p.type], s=p.st, box=$('readbody'); box.textContent=''; IX=nameIndex();
+  var t=BY[p.type], s=p.st, box=$('readbody'); box.textContent=''; IX=nameIndex(); seen(pathOf(p));
   var path=pathOf(p), al=String(s.aliases||'').trim(), art=h('article',{cls:'wiki'});
   article(art,label(p),(t.single?'':t.name+' · ')+(s.status||'Idea')+(al?' · also called '+al:''),
     [FILES[path]!=null?obsidianLink(path):null,h('button',{type:'button',cls:'small primary',id:'redit',text:'Edit',onclick:function(){openPage(p.id,p.type);}})]);
@@ -1118,13 +1211,19 @@ function renderRead(p){
   });
   rows.push(['Status',h('div',{text:s.status||'Idea'})]);
   var sx=stateOf(p); rows.push(['Saved',h('div',{text:sx[0]})]);
-  art.appendChild(infobox(label(p),rows));
+  var ibx=infobox(label(p),rows);
+  if(t.props.length) ibx.firstChild.appendChild(h('button',{type:'button',cls:'secedit',id:'editfacts',text:'Edit','aria-label':'Edit the facts',onclick:function(){editSection(p,null,'facts');}}));
+  art.appendChild(ibx);
   var total=0, done=0, heads=[];
   t.sections.forEach(function(S,si){
     var vals=(s.vals||{})[si]||{}, more=String((s.more||{})[si]||'').trim(), glance=!t.single&&si===0;
     total++; if(!sectionFilled(S,vals)&&!more) return; done++;
     var sec=h('section',{id:'ws'+si});
-    if(!glance){sec.appendChild(h('h2',{text:S.title||t.name})); if(S.title) heads.push([S.title,'ws'+si]);}
+    if(!glance){
+      sec.appendChild(h('div',{cls:'h2row'},h('h2',{text:S.title||t.name}),
+        h('button',{type:'button',cls:'secedit',text:'Edit','aria-label':'Edit '+(S.title||t.name),onclick:function(){editSection(p,si);}})));
+      if(S.title) heads.push([S.title,'ws'+si]);
+    }
     S.parts.forEach(function(P,pi){
       var v=vals[pi];
       if(P.t==='fields') P.names.forEach(function(n){
@@ -1150,8 +1249,13 @@ function renderRead(p){
     var first=art.querySelector('section h2'); if(first) art.insertBefore(toc,first.parentNode);
   }
   if(String(s.extra||'').trim()) markdown(art,s.extra);
-  if(done*2<total) art.appendChild(h('div',{cls:'quote call'},h('strong',{text:done?'This page is a stub':'Nothing written yet'}),
-    h('p',{text:done+' of '+total+' sections written. Tap Edit to add more.'})));
+  var blank=[]; t.sections.forEach(function(S,si){ if(!sectionFilled(S,(s.vals||{})[si]||{})&&!String((s.more||{})[si]||'').trim()) blank.push([si,(!t.single&&si===0)?'The essentials':(S.title||t.name)]); });
+  if(blank.length){
+    var as=h('select',{id:'addsec'}); as.appendChild(h('option',{value:'',text:'Write another section… ('+done+' of '+total+' written)'}));
+    blank.forEach(function(x){as.appendChild(h('option',{value:String(x[0]),text:x[1]}));});
+    as.addEventListener('change',function(){ if(as.value==='') return; var si=+as.value; editSection(p,si,(!t.single&&si===0)?'glance':null); });
+    art.appendChild(h('div',{cls:'field'},h('label',{cls:'sr','for':'addsec',text:'Write another section of this page'}),as));
+  }
   var names={}; names[label(p).trim().toLowerCase()]=1;
   al.split(',').forEach(function(a){a=a.trim().toLowerCase(); if(a) names[a]=1;});
   linksHere(art,names,path.toLowerCase());
@@ -1169,13 +1273,13 @@ function renderRead(p){
       art.appendChild(h('div',{cls:'field'},h('label',{cls:'sr','for':'addhere',text:'Add a page linked to this one'}),sel));
     }
   }
-  footer(art,path);
+  siblings(art,path);
   box.appendChild(art);
 }
 /* any other note in the vault, shown as written */
 function renderNote(path){
   var box=$('readbody'), txt=String(FILES[path]==null?'':FILES[path]).replace(/\r\n?/g,'\n'); box.textContent=''; IX=nameIndex();
-  var t=typeForPath(path), art=h('article',{cls:'wiki'}), name=baseName(path);
+  var t=typeForPath(path), art=h('article',{cls:'wiki'}), name=baseName(path); seen(path);
   var fill=null;
   if(t&&t.single) fill=h('button',{type:'button',cls:'small primary',id:'redit',text:'Fill in',onclick:function(){openSingle(t.name);}});
   article(art,name,path.indexOf('/')<0?'Vault note':dirName(path).split('/').map(showName).join(' › '),[obsidianLink(path),fill]);
@@ -1194,7 +1298,7 @@ function renderNote(path){
   if(txt.trim()) markdown(art,txt); else art.appendChild(h('p',{cls:'hint',text:'This note is empty.'}));
   var names={}; names[name.toLowerCase()]=1;
   linksHere(art,names,path.toLowerCase());
-  footer(art,path);
+  siblings(art,path);
   box.appendChild(art);
 }
 function looseEnds(){
@@ -1522,6 +1626,10 @@ function renderStep(keepScroll){
   if(v.k==='finish'){prev.textContent='Back'; next.textContent=vaultOn()?(cur.copied?'Save again':'Save to vault'):(cur.copied?'Copy again':'Copy page');}
   else if(v.extra){prev.textContent='Review'; next.textContent=(FLOW[pos+1]&&FLOW[pos+1].extra)?'Next section':'Done';}
   else{prev.textContent=pos===0?'Close':'Back'; next.textContent=FLOW[pos+1].k==='finish'?'Review':'Next';}
+  if(ONLY&&v.k!=='finish'){
+    prev.textContent='Whole form'; next.textContent=vaultOn()?'Save':'Done';
+    $('ewhere').textContent=T.name+' · editing one part'; $('emeter').style.width='100%';
+  }
   var es=stateOf(cur), e=$('estate'); e.textContent=es[0]; e.className='pill '+es[1];
   form.querySelectorAll('textarea').forEach(grow);
   window.scrollTo(0,keepScroll?y:0);
@@ -1556,16 +1664,25 @@ function doCopy(){
 
 /* ================= wiring ================= */
 $('back').addEventListener('click',goBack);
-$('rback').addEventListener('click',goBack);
 $('q').addEventListener('input',function(){renderWiki({});});
 ['build','wiki','new','loose'].forEach(function(n){$('tab-'+n).addEventListener('click',function(){setTab(n);});});
 $('kq').addEventListener('input',renderNew);
 $('prev').addEventListener('click',function(){
   var v=FLOW[pos];
+  if(ONLY&&v.k!=='finish'){ONLY=false; go(finishPos()); return;}
   if(v.extra) go(finishPos()); else if(pos===0) goBack(); else go(pos-1);
 });
 $('next').addEventListener('click',function(){
   var v=FLOW[pos];
+  if(ONLY&&v.k!=='finish'){
+    if(!vaultOn()||cur.copied) return goBack();
+    if(needName()){ONLY=false; return;}
+    var r=vaultWrite(false);
+    if(r==='ok'){cur.copied=true; savePages(); return goBack();}
+    ONLY=false; go(finishPos());
+    if(r==='fail') toast('It could not be saved into the vault. Check the folder is still connected.',true);
+    return;
+  }
   if(v.k==='finish'){ if(vaultOn()) saveToVault(false); else doCopy(); }
   else if(v.extra) go(FLOW[pos+1]&&FLOW[pos+1].extra?pos+1:finishPos());
   else go(pos+1);
