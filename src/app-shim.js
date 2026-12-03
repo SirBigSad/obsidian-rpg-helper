@@ -3,7 +3,8 @@
    same three things, so the page looks and works the same:
      - Ideas     -> asks Claude through the Anthropic API with your own key (kept on this phone only)
      - Save .md  -> the phone's "save file" screen
-     - Copy page -> the phone's clipboard */
+     - Copy page -> the phone's clipboard
+   It also adds one thing Claude cannot offer: reading and writing your Obsidian vault folder directly. */
 (function(){
   if(window.claude&&typeof window.claude.use==='function') return;   // running on Claude: nothing to add
   var A=window.Android||null, KEY='rpgwiki-apikey', MODEL='claude-haiku-5-5';
@@ -57,9 +58,19 @@
   var downloads=(A&&A.saveFile)?{save:function(o){
     return new Promise(function(resolve,reject){
       window.__saveDone=function(ok){ok?resolve():reject(new Error('not saved'));};
-      A.saveFile(String(o.filename),'text/markdown',String(o.data));
+      A.saveFile(String(o.filename),/\.json$/i.test(o.filename)?'application/json':'text/markdown',String(o.data));
     });
   }}:null;
 
-  window.claude={use:function(name){return Promise.resolve(name==='sample'?sample:name==='downloads'?downloads:null);}};
+  // The vault: a folder you pick once. Paths are relative to it, like "1 World/Zones/Name.md".
+  var vault=(A&&A.pickVault)?{
+    name:function(){return A.vaultName()||'';},
+    pick:function(){return new Promise(function(resolve){window.__vaultPicked=function(n){resolve(n||null);}; A.pickVault();});},
+    forget:function(){A.forgetVault();},
+    list:function(){return A.listVault();},                                    // JSON list of every .md path
+    read:function(p){var r=A.readVaultFile(String(p)); return r&&r.charAt(0)==='1'?r.slice(1):null;},
+    write:function(p,t){return !!A.writeVaultFile(String(p),String(t));}
+  }:null;
+
+  window.claude={use:function(name){return Promise.resolve(name==='sample'?sample:name==='downloads'?downloads:name==='vault'?vault:null);}};
 })();

@@ -98,21 +98,31 @@ jobs:
           import android.content.ClipboardManager;
           import android.content.Context;
           import android.content.Intent;
+          import android.content.UriPermission;
+          import android.database.Cursor;
           import android.net.Uri;
           import android.os.Bundle;
+          import android.provider.DocumentsContract;
+          import android.provider.DocumentsContract.Document;
           import android.webkit.JavascriptInterface;
+          import android.webkit.ValueCallback;
           import android.webkit.WebChromeClient;
           import android.webkit.WebResourceRequest;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
+          import java.io.ByteArrayOutputStream;
+          import java.io.InputStream;
           import java.io.OutputStream;
           import java.nio.charset.StandardCharsets;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
 
           public class MainActivity extends Activity {
-              private static final int SAVE_FILE = 8;
+              private static final int SAVE_FILE = 8, PICK_FILE = 9, PICK_VAULT = 10;
               private WebView web;
               private String pendingText;
+              private ValueCallback<Uri[]> fileCb;
 
               @Override
               protected void onCreate(Bundle state) {
@@ -127,7 +137,20 @@ jobs:
                   s.setDatabaseEnabled(true);
                   s.setAllowFileAccess(true);
                   s.setTextZoom(100);
-                  web.setWebChromeClient(new WebChromeClient());
+                  // lets "Restore from a backup file" open the phone's file picker
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                          if (fileCb != null) fileCb.onReceiveValue(null);
+                          fileCb = cb;
+                          Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                          i.addCategory(Intent.CATEGORY_OPENABLE);
+                          i.setType("*/*");
+                          try { startActivityForResult(Intent.createChooser(i, "Choose a file"), PICK_FILE); }
+                          catch (Exception e) { fileCb = null; return false; }
+                          return true;
+                      }
+                  });
                   // links that leave the app (obsidian://, https://) open in the right app
                   web.setWebViewClient(new WebViewClient() {
                       @Override
@@ -147,7 +170,7 @@ jobs:
                               cm.setPrimaryClip(ClipData.newPlainText("RPG Wiki page", text));
                           });
                       }
-                      // "Save .md" writes a file wherever you pick (your vault folder, Downloads, Drive, ...)
+                      // "Save .md" and "Save a backup file" write a file wherever you pick
                       @JavascriptInterface
                       public void saveFile(String name, String mime, String text) {
                           runOnUiThread(() -> {
@@ -159,19 +182,172 @@ jobs:
                               try { startActivityForResult(i, SAVE_FILE); } catch (Exception e) { saveDone(false); }
                           });
                       }
+                      // ---- the Obsidian vault: a folder you choose once ----
+                      @JavascriptInterface
+                      public void pickVault() {
+                          runOnUiThread(() -> {
+                              Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                              i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                              try { startActivityForResult(i, PICK_VAULT); } catch (Exception e) { vaultPicked(null); }
+                          });
+                      }
+                      @JavascriptInterface
+                      public String vaultName() {
+                          Uri t = tree();
+                          if (t == null) return "";
+                          String n = getPreferences(MODE_PRIVATE).getString("vaultName", "");
+                          return n.isEmpty() ? "Vault" : n;
+                      }
+                      @JavascriptInterface
+                      public void forgetVault() {
+                          Uri t = tree();
+                          if (t != null) {
+                              try { getContentResolver().releasePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception e) {}
+                          }
+                          getPreferences(MODE_PRIVATE).edit().remove("vault").remove("vaultName").apply();
+                      }
+                      // every note in the vault, as paths like "1 World/Zones/Name.md"
+                      @JavascriptInterface
+                      public String listVault() {
+                          JSONArray out = new JSONArray();
+                          Uri t = tree();
+                          if (t != null) walk(t, DocumentsContract.getTreeDocumentId(t), "", 0, out);
+                          return out.toString();
+                      }
+                      // "1" + the note's text, or "0" when there is no such note
+                      @JavascriptInterface
+                      public String readVaultFile(String path) {
+                          Uri t = tree();
+                          if (t == null) return "0";
+                          String id = find(t, path, false);
+                          if (id == null) return "0";
+                          try (InputStream in = getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(t, id))) {
+                              ByteArrayOutputStream b = new ByteArrayOutputStream();
+                              byte[] buf = new byte[8192];
+                              int n;
+                              while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+                              return "1" + new String(b.toByteArray(), StandardCharsets.UTF_8);
+                          } catch (Exception e) { return "0"; }
+                      }
+                      // writes the note, making its folders if needed; replaces a note already there
+                      @JavascriptInterface
+                      public boolean writeVaultFile(String path, String text) {
+                          Uri t = tree();
+                          if (t == null) return false;
+                          try {
+                              String id = find(t, path, false);
+                              Uri doc;
+                              if (id != null) doc = DocumentsContract.buildDocumentUriUsingTree(t, id);
+                              else {
+                                  int cut = path.lastIndexOf('/');
+                                  String dirId = cut < 0 ? DocumentsContract.getTreeDocumentId(t) : find(t, path.substring(0, cut), true);
+                                  if (dirId == null) return false;
+                                  doc = DocumentsContract.createDocument(getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(t, dirId),
+                                          "application/octet-stream", path.substring(cut + 1));
+                                  if (doc == null) return false;
+                              }
+                              try (OutputStream o = getContentResolver().openOutputStream(doc, "wt")) {
+                                  o.write(text.getBytes(StandardCharsets.UTF_8));
+                              }
+                              return true;
+                          } catch (Exception e) { return false; }
+                      }
                   }, "Android");
                   setContentView(web);
                   if (state != null) web.restoreState(state);
                   else web.loadUrl("file:///android_asset/index.html");
               }
 
+              // the chosen vault folder, or null if none is chosen or access was taken away
+              private Uri tree() {
+                  String s = getPreferences(MODE_PRIVATE).getString("vault", null);
+                  if (s == null) return null;
+                  Uri u = Uri.parse(s);
+                  for (UriPermission p : getContentResolver().getPersistedUriPermissions()) {
+                      if (p.getUri().equals(u) && p.isReadPermission() && p.isWritePermission()) return u;
+                  }
+                  return null;
+              }
+
+              // the id of the thing called name inside folder parentId, or null
+              private String child(Uri t, String parentId, String name) {
+                  Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(t, parentId);
+                  try (Cursor c = getContentResolver().query(kids, new String[]{Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+                      while (c != null && c.moveToNext()) {
+                          if (name.equalsIgnoreCase(c.getString(1))) return c.getString(0);
+                      }
+                  } catch (Exception e) {}
+                  return null;
+              }
+
+              // walks a path like "1 World/Zones/Name.md" from the vault folder; with makeDirs every part is a folder to create if missing
+              private String find(Uri t, String path, boolean makeDirs) {
+                  String id = DocumentsContract.getTreeDocumentId(t);
+                  for (String part : path.split("/")) {
+                      if (part.isEmpty()) continue;
+                      String next = child(t, id, part);
+                      if (next == null) {
+                          if (!makeDirs) return null;
+                          try {
+                              Uri made = DocumentsContract.createDocument(getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(t, id), Document.MIME_TYPE_DIR, part);
+                              if (made == null) return null;
+                              next = DocumentsContract.getDocumentId(made);
+                          } catch (Exception e) { return null; }
+                      }
+                      id = next;
+                  }
+                  return id;
+              }
+
+              private void walk(Uri t, String id, String prefix, int depth, JSONArray out) {
+                  if (depth > 5) return;
+                  Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(t, id);
+                  try (Cursor c = getContentResolver().query(kids, new String[]{Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE}, null, null, null)) {
+                      while (c != null && c.moveToNext()) {
+                          String name = c.getString(1);
+                          if (name == null || name.startsWith(".")) continue;
+                          if (Document.MIME_TYPE_DIR.equals(c.getString(2))) {
+                              if (depth == 0 && name.equalsIgnoreCase("Meta")) continue;
+                              walk(t, c.getString(0), prefix + name + "/", depth + 1, out);
+                          } else if (name.toLowerCase().endsWith(".md")) out.put(prefix + name);
+                      }
+                  } catch (Exception e) {}
+              }
+
               private void saveDone(boolean ok) {
                   web.evaluateJavascript("window.__saveDone&&__saveDone(" + ok + ")", null);
+              }
+
+              private void vaultPicked(String name) {
+                  web.evaluateJavascript("window.__vaultPicked&&__vaultPicked(" + (name == null ? "null" : JSONObject.quote(name)) + ")", null);
               }
 
               @Override
               protected void onActivityResult(int req, int res, Intent data) {
                   super.onActivityResult(req, res, data);
+                  if (req == PICK_FILE) {
+                      if (fileCb == null) return;
+                      Uri[] r = null;
+                      if (res == RESULT_OK && data != null && data.getData() != null) r = new Uri[]{data.getData()};
+                      fileCb.onReceiveValue(r);
+                      fileCb = null;
+                      return;
+                  }
+                  if (req == PICK_VAULT) {
+                      if (res != RESULT_OK || data == null || data.getData() == null) { vaultPicked(null); return; }
+                      Uri t = data.getData();
+                      String name = "Vault";
+                      try {
+                          getContentResolver().takePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                          Uri root = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t));
+                          try (Cursor c = getContentResolver().query(root, new String[]{Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+                              if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+                          }
+                      } catch (Exception e) { vaultPicked(null); return; }
+                      getPreferences(MODE_PRIVATE).edit().putString("vault", t.toString()).putString("vaultName", name).apply();
+                      vaultPicked(name);
+                      return;
+                  }
                   if (req != SAVE_FILE) return;
                   boolean ok = false;
                   if (res == RESULT_OK && data != null && data.getData() != null && pendingText != null) {
