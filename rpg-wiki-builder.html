@@ -81,6 +81,21 @@ pre{font-family:var(--mono);font-size:.78rem;background:var(--field);border:1px 
 .steps{margin:0;padding-left:20px;font-size:.92rem}
 .steps li{margin:3px 0}
 a{color:var(--accent)}
+.sr{position:absolute;left:-9999px}
+.rich{white-space:pre-wrap;overflow-wrap:anywhere}
+button.inl{display:inline;border:0;background:none;padding:0;min-height:0;color:var(--accent);font-weight:500;text-align:left}
+button.inl.miss{opacity:.65}
+.kv{display:flex;flex-direction:column;gap:2px}
+.kv .k{font-size:.78rem;font-weight:600;color:var(--muted)}
+.facts{display:flex;flex-wrap:wrap;gap:6px}
+.fact{font-size:.82rem;border-radius:99px;padding:3px 10px;background:var(--field);color:var(--text)}
+.fact button.inl{font-size:inherit}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;font-size:.88rem;min-width:100%}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:var(--field);font-weight:600;white-space:nowrap}
+.lrow{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.lrow .grow .hint{display:block}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -169,11 +184,23 @@ a{color:var(--accent)}
       <h1>RPG Wiki Page Builder</h1>
       <p class="sub">Your RPG World Wiki vault, one small step at a time.</p>
     </header>
+    <div class="field" id="qwrap" hidden><label class="sr" for="q">Search your pages</label><input type="text" id="q" autocomplete="off" placeholder="Search your pages"></div>
     <div id="homebody" class="stack"></div>
   </div>
 
+  <div id="read" class="stack" hidden>
+    <button class="link" id="rback" type="button">‹ Back</button>
+    <div id="readbody" class="stack"></div>
+    <div class="bar"><div class="btns"><button id="rhome" type="button">All pages</button><button class="primary" id="redit" type="button">Edit</button></div></div>
+  </div>
+
+  <div id="loose" class="stack" hidden>
+    <button class="link" id="lback" type="button">‹ Back</button>
+    <div id="loosebody" class="stack"></div>
+  </div>
+
   <div id="edit" class="stack" hidden>
-    <button class="link" id="back" type="button">‹ All pages</button>
+    <button class="link" id="back" type="button">‹ Back</button>
     <div class="stack" style="gap:6px">
       <div class="headrow"><h1 id="etitle"></h1><span class="pill" id="estate"></span></div>
       <div class="headrow"><p class="hint" id="ewhere"></p></div>
@@ -515,8 +542,37 @@ function restoreBackup(text){
 }
 
 /* ================= the map ================= */
-function openPage(id,typeName){
-  if(!PAGES[id]) PAGES[id]={id:id,type:typeName,name:BY[typeName].single?typeName:'',st:blank(BY[typeName]),copied:false};
+var STACK=[];
+function setView(v){['home','edit','read','loose'].forEach(function(n){$(n).hidden=(n!==v);});}
+function leaveEdit(){
+  if(cur&&(cur.fresh||!started(cur))){delete PAGES[cur.id]; savePages();}
+  cur=null; store.set('rpgwiki-cur',null);
+}
+function show(d){
+  if(!d){leaveEdit(); setView('home'); renderHome(); window.scrollTo(0,0); return;}
+  if(d.v==='edit'){ if(!PAGES[d.id]) return goBack(); if(cur&&cur.id!==d.id) leaveEdit(); startEdit(d); return; }
+  leaveEdit();
+  if(d.v==='read'){ if(!PAGES[d.id]) return goBack(); setView('read'); renderRead(PAGES[d.id]); }
+  else if(d.v==='loose'){setView('loose'); renderLoose();}
+  else if(d.v==='make'){setView('loose'); renderMake(d);}
+  window.scrollTo(0,0);
+}
+function nav(d){STACK.push(d); show(d);}
+function goBack(){STACK.pop(); show(STACK[STACK.length-1]);}
+function showHome(){STACK=[]; show(null);}
+window.__back=function(){ if(STACK.length){goBack(); return true;} return false; };   // the phone's back button
+function openPage(id,typeName,pre){
+  var made=false;
+  if(!PAGES[id]){
+    var t0=BY[typeName], np={id:id,type:typeName,name:t0.single?typeName:'',st:blank(t0),copied:false,fresh:true};
+    if(pre){ if(pre.name) np.name=pre.name; Object.keys(pre.props||{}).forEach(function(k){np.st.props[k]=pre.props[k];}); }
+    PAGES[id]=np; made=true;
+  }
+  nav({v:'edit',id:id,first:made,step:pre&&pre.step});
+}
+function openAny(p){ if(started(p)) nav({v:'read',id:p.id}); else openPage(p.id,p.type); }
+function startEdit(d){
+  var id=d.id;
   cur=PAGES[id]; T=BY[cur.type]; st=cur.st;
   if(!st.vals) st.vals={}; if(!st.props) st.props={};
   FLOW=[];
@@ -525,15 +581,15 @@ function openPage(id,typeName){
   conflict=null;
   FLOW.push({k:'finish'});
   if(!T.single) T.sections.forEach(function(S,si){ if(S.depth) FLOW.push({k:'sec',si:si,extra:true}); });
-  pos=started(cur)?finishPos():0;
+  pos=d.first?0:(started(cur)?finishPos():0);
+  if(d.step) FLOW.forEach(function(v,i){ if(v.k===d.step) pos=i; });
   store.set('rpgwiki-cur',id);
-  $('home').hidden=true; $('edit').hidden=false;
+  setView('edit');
   fillNames(); renderStep();
-  if(location.hash!=='#page'){try{location.hash='page';}catch(e){}}
 }
 function finishPos(){for(var i=0;i<FLOW.length;i++) if(FLOW[i].k==='finish') return i; return 0;}
 function openSingle(name){openPage('s:'+name,name);}
-function newOf(name){openPage('p'+Date.now(),name);}
+function newOf(name,pre){openPage('p'+Date.now()+'_'+(++seq),name,pre);}
 function pathState(){
   var done=0,next=null;
   PATH.forEach(function(nm){
@@ -553,7 +609,7 @@ function group(title,key,pillText,body){
 }
 function pageRow(p,name,typeName){
   var s=stateOf(p);
-  return h('button',{type:'button',cls:'item',onclick:function(){ if(p) openPage(p.id,p.type); else openSingle(typeName); }},
+  return h('button',{type:'button',cls:'item',onclick:function(){ if(p) openAny(p); else openSingle(typeName); }},
     h('span',{cls:'grow',text:name}),h('span',{cls:'pill '+s[1],text:s[0]}));
 }
 function typeRow(t){
@@ -562,13 +618,17 @@ function typeRow(t){
       h('button',{type:'button',cls:'small',text:'New','aria-label':'New '+lower(t.name),onclick:function(){newOf(t.name);}})));
   if(made.length){
     var chips=h('div',{cls:'chips'});
-    made.forEach(function(p){chips.appendChild(h('button',{type:'button',text:label(p)+(p.copied?' ✓':''),onclick:function(){openPage(p.id,p.type);}}));});
+    made.forEach(function(p){chips.appendChild(h('button',{type:'button',text:label(p)+(p.copied?' ✓':''),onclick:function(){openAny(p);}}));});
     row.appendChild(chips);
   }
   return row;
 }
 function renderHome(){
   var box=$('homebody'); box.textContent='';
+  var written=allPages().filter(started);
+  $('qwrap').hidden=written.length<2;
+  var query=$('qwrap').hidden?'':$('q').value.trim().toLowerCase();
+  if(query){renderSearch(box,query,written); return;}
   var ps=pathState(), n=ps.next;
   var card=h('section',{cls:'card callout'},h('p',{cls:'eyebrow',text:n?'Next step · '+(ps.done+1)+' of '+PATH.length:'First pass complete'}));
   if(n){
@@ -600,11 +660,18 @@ function renderHome(){
     }
   }
 
+  var le=looseEnds(), leCount=le.missing.length+le.gaps.length+le.levels.length;
+  if(leCount) box.appendChild(h('button',{type:'button',cls:'item',onclick:function(){nav({v:'loose'});}},
+    h('span',{cls:'grow',text:'Loose ends in your world'}),h('span',{cls:'pill mid',text:String(leCount)})));
+
   var open=allPages().filter(function(p){return !p.copied&&started(p)&&!(n&&n.page===p);})
     .sort(function(a,b){return (b.t||0)-(a.t||0);}).slice(0,4);
   if(open.length){
     var oc=h('section',{cls:'card'},h('h2',{text:'Pick up where you left off'}));
-    open.forEach(function(p){oc.appendChild(pageRow(p,label(p),p.type));});
+    open.forEach(function(p){
+      var sx=stateOf(p);
+      oc.appendChild(h('button',{type:'button',cls:'item',onclick:function(){openPage(p.id,p.type);}},h('span',{cls:'grow',text:label(p)}),h('span',{cls:'pill '+sx[1],text:sx[0]})));
+    });
     box.appendChild(oc);
   }
 
@@ -654,11 +721,240 @@ function backupBox(){
   if(vaultOn()) body.appendChild(h('button',{type:'button',text:'Disconnect the vault',onclick:function(){vault.forget(); homeNote=''; renderHome();}}));
   return group('Backup','backup','',body);
 }
-function showHome(){
-  if(cur&&!started(cur)){delete PAGES[cur.id]; savePages();}
-  cur=null; store.set('rpgwiki-cur',null);
-  $('edit').hidden=true; $('home').hidden=false; renderHome(); window.scrollTo(0,0);
-  if(location.hash==='#page'){try{location.hash='';}catch(e){}}
+
+/* ================= the wiki: reading, links, search, loose ends ================= */
+var LINKKEY={zone:'Zone',starting_zone:'Zone',met_in:'Zone',continent:'Continent',homeland:'Continent',faction:'Faction',rival:'Faction',ally:'Faction',
+  race:'Race','class':'Class',giver:'Character',chain:'Quest Chain',campaign:'Campaign',dungeon:'Dungeon',final_boss:'Boss',set:'Item Set',naming_kit:'Naming Kit',capital:'Settlement'};
+var VAULTNAMES={home:1,'start here':1,inbox:1,world:1,'people and creatures':1,adventures:1,items:1,systems:1};
+TYPES.forEach(function(t){ if(t.single) VAULTNAMES[t.name.toLowerCase()]=1; else if(t.folder) VAULTNAMES[t.folder.slice(t.folder.lastIndexOf('/')+1).toLowerCase()]=1; });
+var IX={};
+function linkRe(){return /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g;}
+function nameIndex(){
+  var ix={};
+  allPages().forEach(function(p){
+    if(!started(p)) return;
+    var nm=label(p).trim().toLowerCase(); if(nm) ix[nm]=p;
+    String(p.st.aliases||'').split(',').forEach(function(a){a=a.trim().toLowerCase(); if(a&&!ix[a]) ix[a]=p;});
+  });
+  return ix;
+}
+function propLabel(k){k=k.replace(/_/g,' '); return k.charAt(0).toUpperCase()+k.slice(1);}
+function bodyText(p){
+  var t=BY[p.type], s=p.st, out=[];
+  t.props.forEach(function(pr){ if(pr.kind!=='check'&&pr.kind!=='link'&&String(s.props[pr.key]||'').trim()) out.push(String(s.props[pr.key])); });
+  t.sections.forEach(function(S,si){
+    var vals=(s.vals||{})[si]||{};
+    S.parts.forEach(function(P,pi){
+      var v=vals[pi]; if(v==null) return;
+      if(P.t==='fields') P.names.forEach(function(n){ if(v[n]) out.push(String(v[n])); });
+      else if(P.t==='text'||P.t==='list') out.push(String(v));
+      else if(P.t==='table') v.forEach(function(r){r.forEach(function(c){ if(c) out.push(String(c)); });});
+    });
+    if(s.more&&s.more[si]) out.push(s.more[si]);
+  });
+  if(s.extra) out.push(s.extra);
+  return out.join('\n');
+}
+function linksOf(p){
+  var out=[], t=BY[p.type], m;
+  t.props.forEach(function(pr){
+    if(pr.kind!=='link') return;
+    var v=String(p.st.props[pr.key]||'').trim(); if(!v) return;
+    m=linkRe().exec(v); out.push({name:(m?m[1]:v).trim(),key:pr.key});
+  });
+  var re=linkRe(), text=bodyText(p);
+  while((m=re.exec(text))) out.push({name:m[1].trim(),key:null});
+  return out;
+}
+function linksTo(p,q){   // does q mention p?
+  var names={}; names[label(p).trim().toLowerCase()]=1;
+  String(p.st.aliases||'').split(',').forEach(function(a){a=a.trim().toLowerCase(); if(a) names[a]=1;});
+  return linksOf(q).some(function(l){return names[l.name.toLowerCase()];});
+}
+function openLink(name,key){
+  var p=IX[name.toLowerCase()]||nameIndex()[name.toLowerCase()];
+  if(p) return nav({v:'read',id:p.id});
+  if(BY[name]&&BY[name].single) return openSingle(name);
+  if(VAULTNAMES[name.toLowerCase()]) return;
+  nav({v:'make',name:name,key:key});
+}
+function linkBtn(name,shown,key){
+  var k=name.toLowerCase(), known=IX[k]||VAULTNAMES[k];
+  return h('button',{type:'button',cls:'inl'+(known?'':' miss'),text:shown,title:known?'':'Not written yet',onclick:function(){openLink(name,key);}});
+}
+function rich(text){
+  var d=h('div',{cls:'rich'}), re=linkRe(), last=0, m; text=String(text==null?'':text);
+  while((m=re.exec(text))){
+    if(m.index>last) d.appendChild(document.createTextNode(text.slice(last,m.index)));
+    d.appendChild(linkBtn(m[1].trim(),(m[2]||m[1]).trim(),null)); last=re.lastIndex;
+  }
+  if(last<text.length) d.appendChild(document.createTextNode(text.slice(last)));
+  return d;
+}
+function renderRead(p){
+  var t=BY[p.type], s=p.st, box=$('readbody'); box.textContent=''; IX=nameIndex();
+  var sx=stateOf(p), al=String(s.aliases||'').trim();
+  box.appendChild(h('div',{cls:'stack',style:'gap:6px'},
+    h('div',{cls:'headrow'},h('h1',{text:label(p)}),h('span',{cls:'pill '+sx[1],text:sx[0]})),
+    h('p',{cls:'hint',text:(t.single?'':t.name+' · ')+(s.status||'Idea')+(al?' · also called '+al:'')})));
+  var facts=h('div',{cls:'facts'});
+  t.props.forEach(function(pr){
+    var v=s.props[pr.key];
+    if(pr.kind==='check'){ if(v) facts.appendChild(h('span',{cls:'fact',text:propLabel(pr.key)})); return; }
+    v=String(v||'').trim(); if(!v) return;
+    var f=h('span',{cls:'fact'}); f.appendChild(document.createTextNode(propLabel(pr.key)+': '));
+    if(pr.kind==='link'){var m=linkRe().exec(v), nm=(m?m[1]:v).trim(); f.appendChild(linkBtn(nm,nm,pr.key));}
+    else f.appendChild(document.createTextNode(v));
+    facts.appendChild(f);
+  });
+  if(facts.childNodes.length) box.appendChild(facts);
+  var any=false;
+  t.sections.forEach(function(S,si){
+    var vals=(s.vals||{})[si]||{}, more=String((s.more||{})[si]||'').trim();
+    if(!sectionFilled(S,vals)&&!more) return;
+    any=true;
+    var card=h('section',{cls:'card'},h('h2',{text:S.title||t.name}));
+    S.parts.forEach(function(P,pi){
+      var v=vals[pi];
+      if(P.t==='fields') P.names.forEach(function(n){ if(v&&String(v[n]||'').trim()) card.appendChild(h('div',{cls:'kv'},h('div',{cls:'k',text:n}),rich(v[n]))); });
+      else if(P.t==='text'){ if(String(v||'').trim()) card.appendChild(rich(v)); }
+      else if(P.t==='list'){
+        var items=String(v||'').split('\n').filter(function(x){return x.trim();}); if(!items.length) return;
+        var ol=h('ol',{cls:'steps'}); items.forEach(function(x){ol.appendChild(h('li',{},rich(x)));}); card.appendChild(ol);
+      }else if(P.t==='check'){
+        if(!(v||[]).some(Boolean)) return;
+        P.items.forEach(function(it,k){card.appendChild(h('div',{text:(v[k]?'☑ ':'☐ ')+it}));});
+      }else if(P.t==='table'){
+        if(!partOut(P,v).filled) return;
+        var tb=h('table',{}), hr=h('tr',{}); P.cols.forEach(function(c){hr.appendChild(h('th',{text:c}));}); tb.appendChild(hr);
+        nonBlank(v||[]).forEach(function(r){var tr=h('tr',{}); P.cols.forEach(function(_,ci){tr.appendChild(h('td',{},rich(r[ci]||'')));}); tb.appendChild(tr);});
+        card.appendChild(h('div',{cls:'tablewrap'},tb));
+      }
+    });
+    if(more) card.appendChild(rich(more));
+    box.appendChild(card);
+  });
+  if(String(s.extra||'').trim()){any=true; box.appendChild(h('section',{cls:'card'},h('h2',{text:'Other notes'}),rich(s.extra)));}
+  if(!any) box.appendChild(h('section',{cls:'card'},h('p',{cls:'hint',text:'Nothing written here yet. Tap Edit to begin.'})));
+
+  var from={}, order=[];
+  allPages().forEach(function(q){ if(q!==p&&started(q)&&linksTo(p,q)){ if(!from[q.type]){from[q.type]=[]; order.push(q.type);} from[q.type].push(q); } });
+  if(order.length){
+    var lc=h('section',{cls:'card'},h('h2',{text:'Linked from'}));
+    order.forEach(function(tn){
+      lc.appendChild(h('p',{cls:'sublabel',text:tn}));
+      var chips=h('div',{cls:'chips'});
+      from[tn].sort(function(a,b){return label(a).localeCompare(label(b));}).forEach(function(q){chips.appendChild(h('button',{type:'button',text:label(q),onclick:function(){nav({v:'read',id:q.id});}}));});
+      lc.appendChild(chips);
+    });
+    box.appendChild(lc);
+  }
+  if(!t.single){
+    var adds=[];
+    TYPES.forEach(function(tt){
+      if(tt.single) return;
+      var k=tt.props.filter(function(pr){return pr.kind==='link'&&LINKKEY[pr.key]===t.name;})[0];
+      if(k) adds.push({t:tt,key:k.key});
+    });
+    if(adds.length){
+      var sel=h('select',{id:'addhere'}); sel.appendChild(h('option',{value:'',text:'Add something here…'}));
+      adds.forEach(function(a,i){sel.appendChild(h('option',{value:String(i),text:'A new '+lower(a.t.name)}));});
+      sel.addEventListener('change',function(){
+        var a=adds[+sel.value]; if(!a) return; var pr={}; pr[a.key]=label(p); newOf(a.t.name,{props:pr});
+      });
+      box.appendChild(h('div',{cls:'field'},h('label',{cls:'sr','for':'addhere',text:'Add a page linked to this one'}),sel));
+    }
+  }
+  $('redit').onclick=function(){openPage(p.id,p.type);};
+}
+function renderSearch(box,q,written){
+  var hits=[];
+  written.forEach(function(p){
+    var nm=label(p), i;
+    if(nm.toLowerCase().indexOf(q)>=0){hits.push({p:p,rank:0,snip:''}); return;}
+    var txt=bodyText(p)+'\n'+linksOf(p).filter(function(l){return l.key;}).map(function(l){return l.name;}).join('\n');
+    i=txt.toLowerCase().indexOf(q);
+    if(i>=0) hits.push({p:p,rank:1,snip:(i>30?'…':'')+txt.slice(Math.max(0,i-30),i+70).replace(/\s+/g,' ').replace(/\[\[|\]\]/g,'')});
+  });
+  hits.sort(function(a,b){return a.rank-b.rank||label(a.p).localeCompare(label(b.p));});
+  var card=h('section',{cls:'card'},h('h2',{text:hits.length?(hits.length+(hits.length===1?' page found':' pages found')):'Nothing found'}));
+  if(!hits.length) card.appendChild(h('p',{cls:'hint',text:'Search looks through the names and the writing of every page you have started.'}));
+  hits.slice(0,40).forEach(function(x){
+    var g=h('span',{cls:'grow'}); g.appendChild(document.createTextNode(label(x.p)));
+    if(x.snip){var sn=h('span',{cls:'hint',text:x.snip}); sn.style.display='block'; g.appendChild(sn);}
+    card.appendChild(h('button',{type:'button',cls:'item',onclick:function(){nav({v:'read',id:x.p.id});}},g,h('span',{cls:'pill',text:x.p.type})));
+  });
+  box.appendChild(card);
+}
+function looseEnds(){
+  var ix=nameIndex(), pages=allPages().filter(started), miss={}, out={missing:[],gaps:[],levels:[]};
+  pages.forEach(function(p){
+    linksOf(p).forEach(function(l){
+      var k=l.name.toLowerCase(); if(!k||ix[k]||VAULTNAMES[k]) return;
+      var m=miss[k]; if(!m){m=miss[k]={name:l.name,key:l.key,from:[]}; out.missing.push(m);}
+      if(!m.key) m.key=l.key;
+      if(m.from.indexOf(label(p))<0) m.from.push(label(p));
+    });
+  });
+  out.missing.sort(function(a,b){return b.from.length-a.from.length||a.name.localeCompare(b.name);});
+  var of=function(tn){return pages.filter(function(p){return p.type===tn;});};
+  var points=function(tn,key,target){
+    var nm=label(target).toLowerCase();
+    return of(tn).some(function(p){var v=String(p.st.props[key]||'').replace(/[\[\]]/g,'').trim().toLowerCase(); return v===nm;});
+  };
+  var needs=function(owner,tn,key,what){
+    of(owner).forEach(function(p){ if(!points(tn,key,p)){var pr={}; pr[key]=label(p); out.gaps.push({text:label(p)+' has no '+what,add:{type:tn,props:pr}});} });
+  };
+  var lacks=function(tn,key,what){
+    of(tn).forEach(function(p){ if(!String(p.st.props[key]||'').trim()) out.gaps.push({text:label(p)+' has no '+what,page:p}); });
+  };
+  needs('Continent','Zone','continent','zones');
+  needs('Zone','Quest','zone','quests'); needs('Zone','Character','zone','characters'); needs('Zone','Creature','zone','creatures');
+  needs('Class','Ability','class','abilities');
+  lacks('Quest','zone','zone'); lacks('Quest','giver','giver'); lacks('Character','zone','zone'); lacks('Creature','zone','zone');
+  lacks('Zone','continent','continent'); lacks('Dungeon','final_boss','final boss'); lacks('Raid','final_boss','final boss');
+  lacks('Weapon','source','source'); lacks('Armour Piece','source','source'); lacks('Accessory','source','source');
+  var ranges=[];
+  of('Zone').forEach(function(z){var a=parseInt(z.st.props.level_min,10), b=parseInt(z.st.props.level_max,10); if(a>0&&b>=a) ranges.push([a,b]);});
+  ranges.sort(function(x,y){return x[0]-y[0];});
+  var top=0;
+  ranges.forEach(function(r){ if(r[0]>top+1) out.levels.push('No zone covers levels '+(top+1)+(r[0]-1>top+1?' to '+(r[0]-1):'')); top=Math.max(top,r[1]); });
+  return out;
+}
+function renderLoose(){
+  var box=$('loosebody'), le=looseEnds(); box.textContent='';
+  box.appendChild(h('div',{cls:'stack',style:'gap:4px'},h('h1',{text:'Loose ends'}),
+    h('p',{cls:'hint',text:'Things your pages point at that are not written yet. None of these are errors; they are the next pages to write.'})));
+  if(!le.missing.length&&!le.gaps.length&&!le.levels.length){box.appendChild(h('section',{cls:'card'},h('p',{cls:'hint',text:'Nothing loose right now.'}))); return;}
+  var section=function(title,items,row){
+    if(!items.length) return;
+    var c=h('section',{cls:'card'},h('div',{cls:'headrow'},h('h2',{text:title}),h('span',{cls:'pill',text:String(items.length)})));
+    items.slice(0,40).forEach(function(x){c.appendChild(row(x));});
+    if(items.length>40) c.appendChild(h('p',{cls:'hint',text:'And '+(items.length-40)+' more.'}));
+    box.appendChild(c);
+  };
+  section('Named but not written',le.missing,function(m){
+    var g=h('span',{cls:'grow'}); g.appendChild(document.createTextNode(m.name));
+    var sn=h('span',{cls:'hint',text:'Mentioned in '+m.from.slice(0,3).join(', ')+(m.from.length>3?' and '+(m.from.length-3)+' more':'')}); g.appendChild(sn);
+    return h('div',{cls:'lrow'},g,h('button',{type:'button',cls:'small',text:'Write it','aria-label':'Write '+m.name,onclick:function(){nav({v:'make',name:m.name,key:m.key});}}));
+  });
+  section('Gaps',le.gaps,function(x){
+    return h('div',{cls:'lrow'},h('span',{cls:'grow',text:x.text}),
+      x.add?h('button',{type:'button',cls:'small',text:'Add one','aria-label':'Add one: '+x.text,onclick:function(){newOf(x.add.type,{props:x.add.props});}})
+           :h('button',{type:'button',cls:'small',text:'Fill in','aria-label':'Fill in: '+x.text,onclick:function(){openPage(x.page.id,x.page.type,{step:'facts'});}}));
+  });
+  section('Level coverage',le.levels,function(t){return h('div',{cls:'lrow'},h('span',{cls:'grow',text:t}));});
+}
+function renderMake(d){
+  var box=$('loosebody'); box.textContent='';
+  var sel=h('select',{id:'maketype'}), def=LINKKEY[d.key]||'';
+  TYPES.forEach(function(t){ if(!t.single) sel.appendChild(h('option',{value:t.name,text:t.name})); });
+  if(def) sel.value=def;
+  box.appendChild(h('section',{cls:'card'},
+    h('h2',{text:'"'+d.name+'" is not written yet'}),
+    h('p',{cls:'hint',text:'Choose what kind of page it is and start it.'}),
+    h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'maketype',text:'It is a'})),sel),
+    h('button',{type:'button',cls:'primary',text:'Start this page',onclick:function(){STACK.pop(); newOf(sel.value,{name:d.name});}})));
 }
 
 /* ================= ideas from Claude ================= */
@@ -714,7 +1010,7 @@ function askIdeas(what,hint,box,apply){
 }
 
 /* ================= one page, one step ================= */
-function persist(){cur.copied=false; cur.t=Date.now(); savePages();}
+function persist(){cur.copied=false; cur.fresh=false; cur.t=Date.now(); savePages();}
 function grow(t){t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px';}
 function area(id,val,placeholder,rows,oninput){
   var t=h('textarea',{id:id,rows:rows||1,placeholder:placeholder||''});
@@ -865,7 +1161,7 @@ function renderFinish(form){
     h('div',{cls:'secbody'},mf,
       h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'vault',text:'Vault name (for the direct link)'})),vault),linkP,
       h('p',{cls:'sublabel',text:'The finished page'}),pre,
-      h('button',{type:'button',text:'Delete this draft',onclick:function(){delete PAGES[cur.id]; savePages(); cur=null; showHome();}}))));
+      h('button',{type:'button',text:'Delete this draft',onclick:function(){delete PAGES[cur.id]; savePages(); cur=null; goBack();}}))));
 }
 function renderStep(keepScroll){
   var y=window.scrollY, form=$('form'), v=FLOW[pos]; form.textContent=''; $('toast').hidden=true;
@@ -939,11 +1235,14 @@ function doCopy(){
 }
 
 /* ================= wiring ================= */
-$('back').addEventListener('click',showHome);
-window.addEventListener('hashchange',function(){ if(location.hash!=='#page'&&cur) showHome(); });
+$('back').addEventListener('click',goBack);
+$('rback').addEventListener('click',goBack);
+$('lback').addEventListener('click',goBack);
+$('rhome').addEventListener('click',showHome);
+$('q').addEventListener('input',renderHome);
 $('prev').addEventListener('click',function(){
   var v=FLOW[pos];
-  if(v.k==='finish') doCopy(); else if(v.extra) go(finishPos()); else if(pos===0) showHome(); else go(pos-1);
+  if(v.k==='finish') doCopy(); else if(v.extra) go(finishPos()); else if(pos===0) goBack(); else go(pos-1);
 });
 $('next').addEventListener('click',function(){
   var v=FLOW[pos];
@@ -958,7 +1257,8 @@ $('save').addEventListener('click',function(){
   },function(){toast('The file was not saved. Use Copy page instead.',true);});
 });
 var last=store.get('rpgwiki-cur',null);
-if(last&&PAGES[last]&&BY[PAGES[last].type]) openPage(last,PAGES[last].type); else showHome();
+showHome();
+if(last&&PAGES[last]&&BY[PAGES[last].type]) openPage(last,PAGES[last].type);
 if(window.claude&&typeof window.claude.use==='function'){
   window.claude.use('downloads').then(function(d){ if(d){downloads=d; if(cur) renderStep(true);} },function(){});
   window.claude.use('vault').then(function(v){ if(v){vault=v; if(vaultOn()) syncVault(); if(cur) renderStep(true); else renderHome();} },function(){});

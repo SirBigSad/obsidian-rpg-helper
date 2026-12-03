@@ -363,8 +363,7 @@ jobs:
               // the phone's back button goes back a screen inside the app before leaving it
               @Override
               public void onBackPressed() {
-                  if (web.canGoBack()) web.goBack();
-                  else super.onBackPressed();
+                  web.evaluateJavascript("window.__back?window.__back():false", v -> { if (!"true".equals(v)) finish(); });
               }
 
               @Override
