@@ -12,6 +12,12 @@ Fills out the **RPG World Wiki** Obsidian vault one small step at a time. Pick a
 - **Guidance on every step.** Each form opens by saying what the page is for and when it is done, and every question has a short tip on what a good answer does. One tap hides or shows the tips.
 - **Number tools** (on the Tools tab): an experience curve, fight length by level band with a single fight to try, item budgets, gold by level band and drop chances. Each recalculates as you type and sends its results to the matching rule page with one tap.
 - **Export for the game** (on the Tools tab): turns the pages into `game-data.json`, plus one file per kind when saved into the vault under `Meta/Export`. Every page gets a stable id, links become ids, numbers stay numbers, tables become lists of rows, and every record has the same shape.
+- **Add many at once** (on New, or "Add several" in a wiki section): a page for every name in a list, with shared facts filled in once.
+- **Zone starter kit** (on New): name a zone, its settlement, characters, signature creature, quest chain and quests in one sitting, and get a linked page for each.
+- **Progress** (on Home): how many zones, classes, dungeons and so on are written against the sizes set on the Game Overview.
+- **Name generator** (on Tools, and a Names button in every form): names built from your naming kits, including new ones in the same sound.
+- **Your own page types** (on Tools): add a question, fact or section to any kind of page, or make a whole new kind. The vault's template, list page and table are written to match.
+- **Rename to the name format** (on Tools): gives older notes code-and-number names in place and rewrites every link to them, in pages and plain notes alike.
 - **Search** covers the name and text of every note in the vault.
 - **Loose ends** lists names you have mentioned but not written, gaps such as a zone with no quests, and level ranges no zone covers.
 - **Connect your vault** (phone app): choose the vault folder once. The app reads the pages already in it and saves new ones straight into the right folder, with no copy and paste. If a note changed in Obsidian since the app last saw it, the app asks which to keep. Sections and properties you add by hand in Obsidian are kept.

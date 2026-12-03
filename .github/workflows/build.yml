@@ -230,6 +230,17 @@ jobs:
                               return "1" + new String(b.toByteArray(), StandardCharsets.UTF_8);
                           } catch (Exception e) { return "0"; }
                       }
+                      // gives a note a new file name without moving or copying it
+                      @JavascriptInterface
+                      public boolean renameVaultFile(String path, String newName) {
+                          Uri t = tree();
+                          if (t == null) return false;
+                          String id = find(t, path, false);
+                          if (id == null) return false;
+                          try {
+                              return DocumentsContract.renameDocument(getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(t, id), newName) != null;
+                          } catch (Exception e) { return false; }
+                      }
                       // writes the note, making its folders if needed; replaces a note already there
                       @JavascriptInterface
                       public boolean writeVaultFile(String path, String text) {
