@@ -148,6 +148,7 @@ button.small.primary{font-weight:600}
 .tabs{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);margin:6px -16px -24px;padding:0 8px 6px;display:flex}
 .tabs button{flex:1 1 auto;white-space:nowrap;font-size:.92rem;padding:8px 6px;border:0;border-top:2px solid transparent;border-radius:0;background:none;color:var(--muted);min-height:50px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
 .tabs button.on{color:var(--accent);border-top-color:var(--accent)}
+#willbe{margin-top:6px;color:var(--accent)}
 .buildtag{font-size:.75rem;color:var(--muted);margin:0;text-align:center}
 .lrow{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .lrow .grow .hint{display:block}
@@ -545,6 +546,74 @@ function stateOf(p){
 function lower(s){return s.charAt(0).toLowerCase()+s.slice(1);}
 function label(p){return BY[p.type].single?p.type:(p.name||'Untitled '+lower(p.type));}
 
+/* ================= page names: a code, a running number and tidy capitals ================= */
+var DEFCODE={'Continent':'CON','Zone':'ZN','Settlement':'SET','Landmark':'LM','Race':'RC','Faction':'FAC','Historical Event':'EV','Lore Entry':'LR',
+  'Character':'NPC','Companion':'CMP','Creature':'CR','Boss':'BS','Campaign':'CAM','Quest Chain':'QC','Quest':'Q','Dungeon':'DG','Raid':'RD','World Event':'WE',
+  'Weapon':'WP','Armour Piece':'AR','Accessory':'AC','Consumable or Material':'IT','Item Set':'ST','Mount or Pet':'MT','Class':'CL','Ability':'AB','Profession':'PR','Naming Kit':'NK'};
+var SMALL={a:1,an:1,and:1,as:1,at:1,but:1,by:1,'for':1,'in':1,nor:1,of:1,on:1,or:1,the:1,to:1,vs:1,'with':1,from:1};
+function namingOn(){return store.get('rpgwiki-naming',true)!==false;}
+function codeOf(t){var c=store.get('rpgwiki-codes',{}); return String(c[t.name]!=null?c[t.name]:(DEFCODE[t.name]||'')).toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function titleCase(str){
+  str=String(str).trim(); if(!/[a-zà-ÿ]/.test(str)) str=str.toLowerCase();   // typed in all capitals: treat as plain
+  var words=str.split(/\s+/);
+  return words.map(function(w,i){
+    if(/[A-Z]/.test(w.slice(1))) return w;                       // typed with its own capitals (NPC, McRae): leave it
+    var lw=w.toLowerCase();
+    if(i>0&&i<words.length-1&&SMALL[lw]) return lw;
+    return lw.replace(/(^|[-'’(\[“"])([a-zà-ÿ])/g,function(m,a,b,off){return (off>0&&a==="'"||off>0&&a==='’')?m:a+b.toUpperCase();});
+  }).join(' ');
+}
+function splitName(t,name){   // "Q0007 - The Fall" -> {num:7,title:"The Fall"}
+  var code=codeOf(t), m=code?new RegExp('^'+code+'\\s?(\\d{2,})\\s*[-–—:]\\s*(.*)$','i').exec(String(name).trim()):null;
+  return m?{num:parseInt(m[1],10),title:m[2]}:{num:null,title:String(name).trim()};
+}
+function nextNumber(t,page){
+  var max=0, see=function(nm){var n=splitName(t,nm).num; if(n&&n>max) max=n;};
+  allPages().forEach(function(p){ if(p.type===t.name&&p!==page){ see(p.name||''); if(p.num&&started(p)&&p.num>max) max=p.num; } });
+  if(t.folder) Object.keys(FILES).forEach(function(f){ if(dirName(f).toLowerCase()===t.folder.toLowerCase()) see(baseName(f)); });
+  return max+1;
+}
+function formatName(t,raw,page){
+  raw=safeName(raw); if(!raw||t.single||!namingOn()||!(page&&page.auto)) return raw;   // only pages started here get renamed; notes you already have keep their names
+  var sp=splitName(t,raw), title=titleCase(sp.title), code=codeOf(t);
+  if(!title) return raw;
+  if(!code) return title;
+  var num=sp.num||(page&&page.num)||nextNumber(t,page);
+  return code+('000'+num).slice(-4).replace(/^0+(?=\d{5,})/,'')+' - '+title;
+}
+function nameIt(t,page,raw){   // gives the page its formatted name; the plain title stays as another name it goes by
+  var f=formatName(t,raw,page); if(!f||f===page.name&&page.num) return f;
+  var sp=splitName(t,f);
+  page.name=f; if(sp.num) page.num=sp.num;
+  if(sp.num&&sp.title){
+    var al=String(page.st.aliases||'').split(',').map(function(x){return x.trim();}).filter(Boolean);
+    if(al.map(function(x){return x.toLowerCase();}).indexOf(sp.title.toLowerCase())<0){al.push(sp.title); page.st.aliases=al.join(', ');}
+  }
+  return f;
+}
+function ensureName(){
+  if(!cur||T.single||!cur.auto||!namingOn()||!safeName(cur.name)) return;
+  var before=cur.name, f=nameIt(T,cur,cur.name);
+  if(f!==before){var n=$('name'); if(n) n.value=f; $('etitle').textContent=f; persist();}
+}
+function namingBox(){
+  var body=h('div',{cls:'secbody'},h('p',{cls:'hint',text:'Type a name the normal way. New pages are saved as a code, a running number and the name in title case, like Q0001 - The Fall of the Hero. Each kind of page counts on its own.'}));
+  var on=h('input',{type:'checkbox',id:'naming-on'}); on.checked=namingOn();
+  on.addEventListener('change',function(){store.set('rpgwiki-naming',on.checked);});
+  body.appendChild(h('div',{cls:'checkline'},on,h('label',{'for':'naming-on',text:'Number and tidy page names'})));
+  var grid=h('div',{cls:'row2'});
+  TYPES.forEach(function(t){
+    if(t.single||!t.folder) return;
+    var id='code-'+t.name.replace(/\s+/g,'-'), inp=h('input',{type:'text',id:id,autocomplete:'off',maxlength:'5'});
+    inp.value=codeOf(t);
+    inp.addEventListener('input',function(){var c=store.get('rpgwiki-codes',{}); c[t.name]=inp.value.toUpperCase().replace(/[^A-Z0-9]/g,''); store.set('rpgwiki-codes',c);});
+    grid.appendChild(h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':id,text:t.name})),inp));
+  });
+  body.appendChild(grid);
+  body.appendChild(h('p',{cls:'hint',text:'Change a code and new pages of that kind use it. Pages you already have keep their names.'}));
+  return group('Page names','naming','',body);
+}
+
 /* ================= the vault ================= */
 function vaultOn(){ if(!vault) return false; try{return !!vault.name();}catch(e){return false;} }
 function pathOf(p){var t=BY[p.type]; return (t.folder?t.folder+'/':'')+(t.single?t.name:(safeName(p.name)||'Untitled'))+'.md';}
@@ -647,7 +716,7 @@ function backLabel(){   // says where Back goes
 function renderNew(){
   var box=$('newbody'), q=$('kq').value.trim().toLowerCase(); box.textContent='';
   var kinds=TYPES.filter(function(t){return !t.single&&t.folder;});
-  var btn=function(t){return h('button',{type:'button',cls:'kind','data-kind':t.name,onclick:function(){newOf(t.name);}},
+  var btn=function(t){return h('button',{type:'button',cls:'kind','data-kind':t.name,onclick:function(){$('kq').value=''; newOf(t.name);}},
     h('span',{text:t.name}),h('span',{cls:'hint',text:String(pagesOf(t.name).filter(started).length||'')}));};
   if(q){
     var hits=kinds.filter(function(t){return (t.name+' '+showName(t.folder)).toLowerCase().indexOf(q)>=0;});
@@ -737,8 +806,8 @@ window.__back=function(){ if(STACK.length){goBack(); return true;} return false;
 function openPage(id,typeName,pre){
   var made=false;
   if(!PAGES[id]){
-    var t0=BY[typeName], np={id:id,type:typeName,name:t0.single?typeName:'',st:blank(t0),copied:false,fresh:true};
-    if(pre){ if(pre.name) np.name=pre.name; Object.keys(pre.props||{}).forEach(function(k){np.st.props[k]=pre.props[k];}); }
+    var t0=BY[typeName], np={id:id,type:typeName,name:t0.single?typeName:'',st:blank(t0),copied:false,fresh:true,auto:!t0.single};
+    if(pre){ if(pre.name) nameIt(t0,np,pre.name); Object.keys(pre.props||{}).forEach(function(k){np.st.props[k]=pre.props[k];}); }
     PAGES[id]=np; made=true;
   }
   nav({v:'edit',id:id,first:made,step:pre&&pre.step,sec:pre&&pre.sec,only:pre&&pre.only});
@@ -845,6 +914,7 @@ function renderHome(){
     box.appendChild(oc);
   }
 
+  box.appendChild(namingBox());
   box.appendChild(backupBox());
   if(/^\d+$/.test(String(window.__build||''))) box.appendChild(h('p',{cls:'buildtag',text:'Build '+window.__build}));
 }
@@ -1510,7 +1580,7 @@ function propControl(p){
 function pageName(){return T.single?T.name:(safeName(cur.name)||'Untitled');}
 function pagePath(){return (T.folder?T.folder+'/':'')+pageName()+'.md';}
 function currentMd(){return buildMarkdown(T,st,false);}
-function go(i){pos=Math.max(0,Math.min(FLOW.length-1,i)); renderStep();}
+function go(i){ensureName(); pos=Math.max(0,Math.min(FLOW.length-1,i)); renderStep();}
 function jumpRow(i,title){
   var v=FLOW[i], filled;
   if(v.k==='glance') filled=sectionFilled(T.sections[0],st.vals[0]);
@@ -1604,10 +1674,18 @@ function renderStep(keepScroll){
   if(v.k==='glance'){
     var G=T.sections[0], nameIn=h('input',{type:'text',id:'name',autocomplete:'off',placeholder:'What is it called?'});
     nameIn.value=cur.name||'';
-    nameIn.addEventListener('input',function(){cur.name=nameIn.value; changed(); $('etitle').textContent=cur.name||'New '+lower(T.name);});
+    var willBe=h('p',{cls:'hint',id:'willbe'});
+    // the line is always there for pages that get a formatted name, so nothing shifts under your thumb when it is applied
+    var preview=function(){
+      var on=cur.auto&&namingOn()&&codeOf(T), f=on?formatName(T,nameIn.value,cur):'';
+      willBe.hidden=!on; willBe.textContent=f?'Will be saved as: '+f:'A code and number are added for you, like '+codeOf(T)+'0001 - Name.';
+    };
+    nameIn.addEventListener('input',function(){cur.name=nameIn.value; changed(); $('etitle').textContent=cur.name||'New '+lower(T.name); preview();});
+    nameIn.addEventListener('change',function(){ensureName(); preview();});
+    preview();
     form.appendChild(h('section',{cls:'card'},h('h2',{text:'The essentials'}),
       h('p',{cls:'hint',text:'A name and these few answers make a finished page. Rough is fine.'}),
-      h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'name',text:'Name'})),nameIn),
+      h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'name',text:'Name'})),nameIn,willBe),
       renderPart(G,0,G.parts[0],0)));
   }else if(v.k==='facts'){
     var grid=h('div',{cls:'row2'}); T.props.forEach(function(p){grid.appendChild(propControl(p));});
@@ -1645,6 +1723,7 @@ function fillNames(){
   allPages().forEach(function(p){var n=safeName(p.name); if(n&&!seen[n]&&!BY[p.type].single){seen[n]=1; dl.appendChild(h('option',{value:n}));}});
 }
 function needName(){
+  ensureName();
   if(T.single||safeName(cur.name)) return false;
   go(0); toast('Give it a name first.',true); var n=$('name'); if(n) n.focus(); return true;
 }
