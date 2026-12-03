@@ -241,6 +241,17 @@ jobs:
                               return DocumentsContract.renameDocument(getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(t, id), newName) != null;
                           } catch (Exception e) { return false; }
                       }
+                      // removes one note. The app keeps a copy under .trash first.
+                      @JavascriptInterface
+                      public boolean deleteVaultFile(String path) {
+                          Uri t = tree();
+                          if (t == null || path == null || !path.toLowerCase().endsWith(".md")) return false;
+                          String id = find(t, path, false);
+                          if (id == null) return false;
+                          try {
+                              return DocumentsContract.deleteDocument(getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(t, id));
+                          } catch (Exception e) { return false; }
+                      }
                       // writes the note, making its folders if needed; replaces a note already there
                       @JavascriptInterface
                       public boolean writeVaultFile(String path, String text) {

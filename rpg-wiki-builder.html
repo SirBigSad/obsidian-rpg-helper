@@ -283,7 +283,8 @@ button.cmd{display:inline;font:inherit;border:1px solid var(--line);background:v
     list:function(){return A.listVault();},                                    // JSON list of every .md path
     read:function(p){var r=A.readVaultFile(String(p)); return r&&r.charAt(0)==='1'?r.slice(1):null;},
     write:function(p,t){return !!A.writeVaultFile(String(p),String(t));},
-    rename:A.renameVaultFile?function(p,n){return !!A.renameVaultFile(String(p),String(n));}:null   // keeps the note, changes its file name
+    rename:A.renameVaultFile?function(p,n){return !!A.renameVaultFile(String(p),String(n));}:null,   // keeps the note, changes its file name
+    remove:A.deleteVaultFile?function(p){return !!A.deleteVaultFile(String(p));}:null                 // takes one note out of the vault
   }:null;
 
   window.claude={use:function(name){return Promise.resolve(name==='sample'?sample:name==='downloads'?downloads:name==='vault'?vault:null);}};
@@ -831,7 +832,7 @@ function syncVault(){
   var added=0,updated=0,kept=0;
   FILES={};
   files.forEach(function(path){
-    if(!/\.md$/i.test(path)) return;
+    if(!/\.md$/i.test(path)||/(^|\/)\./.test(path)) return;   // not the vault's hidden folders
     var txt=null; try{txt=vault.read(path);}catch(e){} if(txt==null) return;
     FILES[path]=txt;
     var t=typeForPath(path); if(!t) return;
@@ -2383,7 +2384,8 @@ function renamePlan(){
 function swapLinks(text,map,escaped){   // [[Old]] -> [[New|Old]], keeping any heading and any wording already given
   return String(text==null?'':text).replace(/\[\[([^\]|#\\]+)(#[^\]|\\]*)?(?:\\?\|([^\]]*))?\]\]/g,function(m,a,hd,al){
     var x=map[a.trim().toLowerCase()]; if(!x) return m;
-    return '[['+x.neu+(hd||'')+(escaped?'\\|':'|')+((al!=null&&al!==''&&!(x.drop&&x.drop[al.trim().toLowerCase()]))?al:x.show)+']]';
+    var disp=(al!=null&&al!==''&&!(x.drop&&x.drop[al.trim().toLowerCase()]))?al:x.show;
+    return '[['+x.neu+(hd||'')+(disp===x.neu&&!hd?'':(escaped?'\\|':'|')+disp)+']]';
   });
 }
 function relink(p,map){
@@ -2573,7 +2575,7 @@ var PLAY=(function(){
     group:['What do they sing?','What do they never forgive?','What do outsiders always get wrong about them?'],
     rules:['What is the one case this rule handles badly?'],other:['What is the one thing about this nobody agrees on?']};
   var STOPW={the:1,a:1,an:1,he:1,she:1,they:1,it:1,i:1,we:1,you:1,when:1,'if':1,but:1,and:1,'in':1,on:1,at:1,every:1,no:1,there:1,'this':1,that:1,what:1,who:1,why:1,how:1,some:1,all:1,his:1,her:1,their:1,my:1,our:1,its:1,then:1,so:1,'for':1,'with':1,from:1,to:1,two:1,one:1,nobody:1,everyone:1,something:1,nothing:1,once:1,now:1,here:1,not:1,or:1,as:1,by:1,of:1,after:1,before:1,because:1,only:1,most:1,each:1,these:1,those:1,yes:1};
-  var LOG=null, HERE=store.get('rpgwiki-here',null), FOCUS=null, TRAIL=[], A=null, PIX=null, NRE=null, UI=null;
+  var LOG=null, HERE=store.get('rpgwiki-here',null), FOCUS=null, TRAIL=[], A=null, PIX=null, NRE=null, UI=null, ROOM=null, TOUR=null, LATER=store.get('rpgwiki-later',[]);
   var PAUSED=[], UNDO=[], SESSION={}, MENT={}, HIST=[], HI=-1, SUG=[], ASKED={};
   function autolink(){return store.get('rpgwiki-autolink',true)!==false;}
 
@@ -2715,7 +2717,7 @@ var PLAY=(function(){
     if(q.k==='cell') return who+(q.sec!==t.name?', '+lower(q.sec):'')+' — '+q.label+'?';
     if(q.k==='tick') return who+', '+lower(q.sec)+': '+q.label+'? (yes or no)';
     if(q.k==='row'){
-      var k=rowsOf(q.p,q.si,q.pi,partAt(q)).filter(function(r){return lineFilled(partAt(q),r);}).length+1, c=A&&A.col!=null?A.col:0, ra=ROWASK[q.p.type+'|'+q.sec];
+      var k=rowsOf(q.p,q.si,q.pi,partAt(q)).filter(function(r){return lineFilled(partAt(q),r);}).length+1, c=A&&A.mode==='ask'&&A.q[A.i]===q&&A.col!=null?A.col:firstCol(q), ra=ROWASK[q.p.type+'|'+q.sec];
       if(c===firstCol(q)) return ra?ra.replace(/\{n\}/g,n).replace(/\{k\}/g,k):who+' — '+lower(q.sec)+', line '+k+'. '+q.cols[c]+'?';
       return (A.row[firstCol(q)]||'Line '+k)+' — '+lower(q.cols[c])+'?';
     }
@@ -2847,17 +2849,18 @@ var PLAY=(function(){
       if(q.k==='tick'||q.pk==='check'){add('yes',go('yes')); add('no',go('no'));}
       (q.opts||[]).forEach(function(o){add(o,go(o));});
       if(q.k==='row') add('done',go('done')); 
-      add('skip',go('skip')); add('stop',go('stop'));
+      add('skip',go('skip')); add('later',go('later')); add('stop',go('stop'));
     }else if(A&&A.mode==='pick'){
       A.opts.forEach(function(o){add(o.toLowerCase(),go(o.toLowerCase()));}); add('never mind',go('stop'));
     }else if(A&&A.mode==='name'){ add('never mind',go('stop')); }
     else if(A&&A.mode==='confirm'){ add('yes',go('yes')); add('no',go('no')); }
+    else if(A&&A.mode==='chat'){ add('bye',go('bye')); }
     else if(A&&A.mode==='table'){ add('add',go('add')); add('edit …',pre('edit')); add('remove …',pre('remove')); add('done',go('done')); }
     else{
-      add('look',go('look')); add('explore',go('explore')); add('go …',pre('go')); add('talk …',pre('talk')); add('examine …',pre('examine')); add('new …',pre('new'));
-      add('fill',go('fill')); add('wonder',go('wonder')); add('note …',pre('note')); add('map',go('map')); if(TRAIL.length) add('back',go('back')); if(UNDO.length) add('undo',go('undo')); add('rules',go('rules')); add('help',go('help'));
+      add('look',go('look')); if(inRoom()||roomTable(here())) add(inRoom()?'next room':'enter',go(inRoom()?'next room':'enter')); if(TOUR) add('next',go('next')); add('explore',go('explore')); add('go …',pre('go')); add('talk …',pre('talk')); add('examine …',pre('examine')); add('new …',pre('new'));
+      add('fill',go('fill')); add('wonder',go('wonder')); add('rumours',go('rumours')); add('progress',go('progress')); add('note …',pre('note')); add('map',go('map')); if(TRAIL.length) add('back',go('back')); if(UNDO.length) add('undo',go('undo')); add('rules',go('rules')); add('help',go('help'));
     }
-    UI.inp.placeholder=A&&A.mode==='ask'?'Your answer':A&&A.mode==='pick'?'Which kind?':A&&A.mode==='name'?'Its name':A&&A.mode==='confirm'?'yes or no':A&&A.mode==='table'?'add, edit 2, remove 2, done':'What do you do?';
+    UI.inp.placeholder=A&&A.mode==='ask'?'Your answer':A&&A.mode==='pick'?'Which kind?':A&&A.mode==='name'?'Its name':A&&A.mode==='confirm'?'yes or no':A&&A.mode==='chat'?(A.said==null?'What the player says':'What they answer'):A&&A.mode==='table'?'add, edit 2, remove 2, done':'What do you do?';
   }
   function suggestions(){   // names and kinds that fit what is being typed
     var v=UI.inp.value, m; SUG=[];
@@ -2932,7 +2935,7 @@ var PLAY=(function(){
     var rank={};
     Object.keys(ix).forEach(function(n){
       var p=ix[n]; if(filter&&!filter(p)) return;
-      var r=n.indexOf(k)===0||n.split(/\s+/).some(function(w){return w.indexOf(k)===0;})?1:n.indexOf(k)>=0?2:0;
+      var nw=n.split(/[\s-]+/), r=n.indexOf(k)===0||nw.some(function(w){return w.indexOf(k)===0;})?1:n.indexOf(k)>=0?2:(k.length>3&&k.split(/\s+/).every(function(q){return q.length>1&&nw.some(function(w){return w.indexOf(q)===0;});}))?3:0;
       if(r&&(!rank[p.id]||r<rank[p.id].r)) rank[p.id]={r:r,p:p};
     });
     return Object.keys(rank).map(function(i){return rank[i];}).sort(function(a,b){return a.r-b.r||label(a.p).localeCompare(label(b.p));}).map(function(x){return x.p;});
@@ -2969,7 +2972,7 @@ var PLAY=(function(){
     return (GAPS[p.type]||[]).filter(function(g){return !all.some(g[3]||function(x){return catOf(BY[x.type])===g[1];});});
   }
   function look(){
-    var p=here(); gap();
+    var p=here(); if(inRoom()) return showRoom(false); gap();
     if(!p){
       var r=roots(); out('The world','hd');
       if(!r.length){
@@ -2991,6 +2994,8 @@ var PLAY=(function(){
     if(!n) out('Nobody and nothing has been placed here yet.','dim');
     if(roads.length) out('Roads lead to: '+names(roads));
     var up=whereOf(p); out('Ways out: '+(up?linkTo(up)+' (`out`)':'the open world (`out`)'),'dim');
+    var rt0=roomTable(p); if(rt0){var nr=roomRows(rt0).length; out(nr?'`enter` to walk its '+nr+(nr===1?' room':' rooms')+' one by one.':'`enter` to step inside and write the first room.','dim');}
+    var ru=rumoursAt(p).length; if(ru) out(ru+(ru===1?' name':' names')+' heard here and not yet written: `rumours`.','dim');
     var b=blanks(p).length, g=gapsOf(p).length;
     out((b?b+(b===1?' thing':' things')+' about '+short(p)+' still unanswered (`fill`). ':'')+(g?'`explore` to be led to what is missing here.':'`wonder` for a question nobody has asked yet.'),'dim');
     bottom();
@@ -3033,7 +3038,7 @@ var PLAY=(function(){
     var qs=allPages().filter(function(q){return q.type==='Quest'&&started(q)&&propPage(q,'giver')===p;}); if(qs.length) out('Has work for you: '+names(qs));
     var q0=starter(p);
     if(q0.length){ask(q0,'starter');}
-    else{out('`ask about <anything>` and write what they tell you. Type a line in "quotes" to put words in their mouth. `new quest` gives them a job to hand out.','dim'); bottom();}
+    else{out('`chat` to hold a conversation and keep it. `ask about <anything>` for a single topic. Type a line in "quotes" to put words in their mouth. `new quest` gives them a job to hand out.','dim'); bottom();}
   }
   function preview(p){   // only the words a player would actually read
     gap(); out('As a player would read it','hd');
@@ -3080,17 +3085,17 @@ var PLAY=(function(){
     '':[['look','where you are and who is here'],['go <place>','travel. A place that does not exist is made when you arrive'],['talk <name>','meet someone. A name nobody has is a new character'],
         ['examine <thing>','read anything. Something unknown can be made on the spot'],['new <kind> <name>','make anything: `new quest`, `new faction`, `new class`…'],
         ['fill','be asked the blanks of whatever you last looked at'],['explore','be led to what this place is missing'],['undo','take back the last thing you wrote']],
-    moving:[['go <place>','travel there'],['out','step out to the place this one is in'],['back','return to where you just were'],['map','every place, nested'],['road to <place>','join this place to another, both ways'],
+    moving:[['go <place>','travel there'],['out','step out to the place this one is in'],['back','return to where you just were'],['map','every place, nested'],['road to <place>','join this place to another, both ways'],['enter','walk a dungeon or raid room by room: `next room`, `previous room`, `room 3`'],['journey','walk every zone in level order, stopping where something is unwritten'],['follow <quest chain>','walk its quests in order'],['rumours','names mentioned here that nothing is written about yet'],['find <word>','search everything you have written'],['progress','how complete this place is'],
         ['preview','read this place the way a player would, and see which words are missing'],['list <kind>','everything of one kind: `list quests`']],
     making:[['new <kind> <name>','any of the '+0+' kinds'],['new characters Ann, Bo, Cy','several at once, names only'],['go / talk / examine <new name>','makes it if it does not exist'],
-        ['explore','asks for what a place usually has and this one lacks'],['move <thing> here','re-home something to where you stand'],['give <quest> to <person>','set who hands it out'],
+        ['new creature <name> like <one of yours>','starts as a copy; you say what differs'],['explore','asks for what a place usually has and this one lacks'],['unmake <thing>','remove a page made by mistake'],['merge <a> into <b>','fold a duplicate into the page you keep'],['move <thing> here','re-home something to where you stand'],['give <quest> to <person>','set who hands it out'],
         ['connect <thing>','link what you are looking at to something else, both ways'],['rules <name>','the system pages: `rules combat`, `rules magic`, `rules game overview`']],
     writing:[['fill','every blank on the page, in order'],['fill <section>','only one part: `fill voice`'],['blanks','which parts still have blanks'],['change <word>','answer one question again: `change greeting`'],
         ['add <word>','add to an answer without replacing it: `add look`'],['describe','write or rewrite the main description'],['table <word>','add, edit and remove lines in a table: `table rooms`'],
         ['set <fact> <value>','`set level 12`, `set rarity rare`, `set playable yes`'],['status draft','Idea, Draft or Final'],['alias <name>','another name it goes by'],['rename <new name>','rename the page and fix every link to it'],
         ['note <text>','keep a loose thought on the page'],['question <text>','park something undecided under Open questions']],
-    people:[['talk <name>','meet them'],['ask about <topic>','write what they say about anything'],['"A line in quotes"','after talking to someone, puts words in their mouth'],['new quest','the last person you spoke to hands it out'],['fight <creature>','be asked how the fight goes'],['accept <quest>','be walked through the quest']],
-    session:[['undo','take back the last answer'],['today','everything you touched this session'],['wonder','a question no template asks'],['open','the full wiki page'],['save log','keep this session as a note in the vault'],['links off','stop turning known names into links'],['clear','wipe the screen (nothing is deleted)']]};
+    people:[['talk <name>','meet them'],['chat','hold a conversation: what the player says, what they answer'],['ask about <topic>','write what they say about anything'],['"A line in quotes"','after talking to someone, puts words in their mouth'],['new quest','the last person you spoke to hands it out'],['fight <creature>','be asked how the fight goes'],['accept <quest>','be walked through the quest']],
+    session:[['undo','take back the last answer'],['later','questions you put aside while being asked'],['text bigger','or `text smaller`, `text large`…'],['today','everything you touched this session'],['wonder','a question no template asks'],['open','the full wiki page'],['save log','keep this session as a note in the vault'],['links off','stop turning known names into links'],['clear','wipe the screen (nothing is deleted)']]};
   function help(topic){
     topic=String(topic||'').toLowerCase().replace(/s$/,''); var key=Object.keys(HELP).filter(function(k){return k&&k.replace(/s$/,'')===topic;})[0]||(topic==='all'?'all':'');
     gap(); out(key&&key!=='all'?'Help: '+key:'How this works','hd');
@@ -3126,7 +3131,7 @@ var PLAY=(function(){
     if(q.k==='prop'&&q.pk==='link') out('Type a name. One that does not exist yet is remembered as a loose end.','dim');
     if(q.k==='list') out('Several? Separate them with ;','dim');
     if(rowstart) out('Each line has: '+q.cols.filter(function(c){return c!=='#';}).join(', ')+'. You are asked one at a time.'+(q.cur?' There '+(q.cur==='1 line'?'is':'are')+' '+q.cur+' already.':''),'dim');
-    out((A.q.length>1?(A.i+1)+' of '+A.q.length+' · ':'')+(q.k==='row'?'`done` when there are no more lines · ':'')+'`skip` · `stop`','dim');
+    out((A.q.length>1?(A.i+1)+' of '+A.q.length+' · ':'')+(q.k==='row'?'`done` when there are no more lines · ':'')+'`skip` · `later` · `stop`','dim');
     chips(); bottom();
   }
   function next(){
@@ -3159,11 +3164,12 @@ var PLAY=(function(){
   }
   function putRow(q,cells){
     var p=q.p; snap(p); var rows=ownRows(p,q.si,q.pi,partAt(q)), r=q.cols.map(function(c,i){return c==='#'?String(rows.length+1):linkify(String(cells[i]||''),p);});
-    rows.push(r); A.n++; commit(p); noticed(cells.filter(Boolean).join('. '),p);
+    rows.push(r); A.n++; commit(p); if(!q.once) noticed(cells.filter(Boolean).join('. '),p);
   }
   function stopAsking(){
-    var q=A.q[A.i], p=q.p, did=A.n, after=A.why==='table'?A.after:null; A=null; chips();
+    var q=A.q[A.i], p=q.p, did=A.n, after=(A.why==='table'||A.why==='room')?A.after:null; stopAsking.why=A.why; A=null; chips();
     if(after) return after();
+    if(TOUR&&stopAsking.why==='tour'){gap(); return out((did?'Written down. ':'')+'Paused on '+TOUR.name+'. `next` walks on.','dim');}
     gap(); out((did?'Written down. ':'')+'Stopped. `fill` picks up where you left off with '+linkTo(p)+'.','dim');
   }
   function answering(text){
@@ -3180,14 +3186,16 @@ var PLAY=(function(){
     }
     if(A.mode==='confirm'){var yes=/^(y|yes|ok|sure)$/.test(low), t2=A.then; A=null; chips(); if(yes) return t2(); out('Left out.','dim'); return;}
     if(A.mode==='table') return tableSay(text);
+    if(A.mode==='chat') return chatSay(text);
     q=A.q[A.i];
     if(low==='stop'){ if(q.k==='row'&&A.row&&A.row.some(Boolean)) putRow(q,A.row); return stopAsking(); }
+    if(low==='later'&&!(q.k==='row'&&A.col!==firstCol(q))){LATER.push(laterKey(q)); store.set('rpgwiki-later',LATER); out('Put aside. `later` lists what is waiting.','dim'); return next();}
     if(q.k==='row'){
       var first=firstCol(q);
       if(low==='done'||(A.col===first&&(!text||low==='skip'))) return next();
       if(text.indexOf('|')>=0&&A.col===first){var cells=text.split('|').map(function(c){return c.trim();}); if(first) cells.unshift(''); putRow(q,cells); out('Line added.','dim'); return show();}
       A.row[A.col]=(!text||low==='skip')?'':text; A.col++;
-      if(A.col>=q.cols.length){putRow(q,A.row); out('Line added. Another, or `done`.','dim'); return show();}
+      if(A.col>=q.cols.length){putRow(q,A.row); if(q.once) return next(); out('Line added. Another, or `done`.','dim'); return show();}
       return show(false);
     }
     if(!text||low==='skip') return next();
@@ -3222,6 +3230,8 @@ var PLAY=(function(){
   function infer(kind,focus,H){
     var t=BY[kind], props={};
     var zone=H?(H.type==='Zone'?H:propPage(H,'zone')):null, cont=H?(H.type==='Continent'?H:zone?propPage(zone,'continent'):null):null;
+    var has=function(k){return t.props.some(function(x){return x.key===k;});};
+    if(zone&&kind!=='Zone'&&kind!=='Continent'){var lo=String(zone.st.props.level_min||'').trim(), hi=String(zone.st.props.level_max||'').trim(); if(lo&&has('level_min')) props.level_min=lo; if(hi&&has('level_max')) props.level_max=hi; if(lo&&has('level')) props.level=lo;}
     t.props.forEach(function(pr){
       if(pr.kind!=='link') return;
       if(pr.key==='zone'&&zone) props.zone=label(zone);
@@ -3245,7 +3255,8 @@ var PLAY=(function(){
   function make(kind,name){   // the page itself, linked to where you stand; no questions
     var focus=FOCUS&&PAGES[FOCUS], H=here(), p=makePage(kind,{name:name,props:infer(kind,focus,H)});
     commit(p); SESSION[p.id].made=true;
-    if(H&&levelOf(p)>levelOf(H)&&whereOf(p)!==H) addHere(H,p);
+    if(H&&!isPlace(p)&&inRoom()&&roomAdd(p)){}
+    else if(H&&levelOf(p)>levelOf(H)&&whereOf(p)!==H) addHere(H,p);
     var k=name.toLowerCase(), src=MENT[k]&&PAGES[MENT[k]]; delete MENT[k];
     if(src&&src!==p){snap(src); if(linkifyPage(src)) commit(src); else UNDO.pop();}
     return p;
@@ -3257,7 +3268,7 @@ var PLAY=(function(){
     var ex=pix()[name.toLowerCase()]; if(ex){out(linkTo(ex)+' already exists.','dim'); return isPlace(ex)?move(ex):examine(ex);}
     var p=make(kind,name);
     gap(); out('✦ '+(note||'New '+kind.toLowerCase())+': '+linkTo(p)+(label(p)!==short(p)?'  ('+label(p).split(' - ')[0]+')':''),'ok');
-    var made=[]; Object.keys(p.st.props).forEach(function(k){var q=propPage(p,k); if(q) made.push(propLabel(k).toLowerCase()+' '+linkTo(q));}); if(made.length) out('Linked for you: '+made.join(', ')+'.','dim');
+    var made=[]; Object.keys(p.st.props).forEach(function(k){var q=propPage(p,k); if(q) made.push(propLabel(k).toLowerCase()+' '+linkTo(q));}); var lv=p.st.props.level||((p.st.props.level_min||p.st.props.level_max)?(p.st.props.level_min||'?')+'–'+(p.st.props.level_max||'?'):''); if(lv&&!isPlace(p)||lv&&p.type!=='Zone'&&p.type!=='Continent') made.push('level '+lv+' from the zone (`set level` changes it)'); if(made.length) out('Linked for you: '+made.join(', ')+'.','dim');
     FOCUS=p.id;
     if(isPlace(p)&&!PAUSED.length){ if(HERE) TRAIL.push(HERE); HERE=p.id; store.set('rpgwiki-here',HERE); out('You walk until the map runs out, and '+short(p)+' is there because you say so.'); }
     ask(starter(p),'starter',function(){
@@ -3273,7 +3284,7 @@ var PLAY=(function(){
     gap(); if(made.length) out('✦ '+made.length+' new: '+names(made),'ok'); if(had.length) out('Already there: '+names(had),'dim');
     out('Names only for now. `examine <one>` then `fill`, or just walk into them.','dim');
   }
-  function move(p){ if(HERE&&HERE!==p.id) TRAIL.push(HERE); if(TRAIL.length>30) TRAIL.shift(); HERE=p.id; store.set('rpgwiki-here',HERE); look(); }
+  function move(p){ ROOM=null; if(HERE&&HERE!==p.id) TRAIL.push(HERE); if(TRAIL.length>30) TRAIL.shift(); HERE=p.id; store.set('rpgwiki-here',HERE); look(); }
   function explore(){
     var p=here();
     if(!p){
@@ -3299,6 +3310,265 @@ var PLAY=(function(){
     gap(); out(short(p)+'. '+qn,'ask'); out('Nothing on the page asks this. Your answer is kept under Notes. `skip` to pass.','dim'); chips(); bottom();
   }
 
+  /* ---- text size ---- */
+  var SIZES={small:'.78rem',medium:'.86rem',large:'.98rem',huge:'1.12rem'};
+  function applySize(){ if(LOG) LOG.style.fontSize=SIZES[store.get('rpgwiki-playsize','medium')]||SIZES.medium; }
+
+  /* ---- names heard and not yet written ---- */
+  function rumoursAt(p){
+    var le=looseEnds().missing; if(!p) return le;
+    var near={}; near[label(p)]=1; inside(p).forEach(function(x){near[label(x)]=1;});
+    return le.filter(function(m){return m.from.some(function(f){return near[f];});});
+  }
+  function heard(arg){   // if you have already used this name somewhere, spell it the way you did
+    var k=clean(arg).toLowerCase(), k2=named(arg).toLowerCase(), m=looseEnds().missing.filter(function(x){var n=x.name.toLowerCase(); return n===k||n===k2;})[0];
+    return m?m.name:named(arg);
+  }
+  function rumours(){
+    var p=here(), list=rumoursAt(p); gap(); out(p?'Heard in '+short(p):'Heard across the world','hd');
+    if(!list.length) return out('Nothing. Every name mentioned '+(p?'here':'anywhere')+' has a page.'+(p&&looseEnds().missing.length?' Elsewhere there are '+looseEnds().missing.length+': step `out` and ask again.':''),'dim');
+    list.slice(0,20).forEach(function(m){var d=h('div',{cls:'ln'}); d.appendChild(h('button',{type:'button',cls:'ent k-miss','data-n':m.name,text:m.name})); d.appendChild(h('span',{cls:'dim',text:'  spoken of in '+m.from.slice(0,3).map(function(f){var q=pix()[f.toLowerCase()]; return q?short(q):f;}).join(', ')+(m.from.length>3?' and '+(m.from.length-3)+' more':'')})); LOG.appendChild(d);});
+    out('Tap one to say what it is. `go <name>` walks to it if it is a place.','dim');
+  }
+
+  /* ---- searching what you have written ---- */
+  function find(arg){
+    var k=arg.toLowerCase(), hits=0; gap(); out('Find: '+arg,'hd');
+    allPages().forEach(function(p){
+      if(!started(p)||hits>=15) return;
+      var t=BY[p.type], body=bodyText(p).replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g,'$2').replace(/^#+ .*$/gm,' ').replace(/\*\*/g,'').replace(/\s+/g,' '), i=body.toLowerCase().indexOf(k), inName=label(p).toLowerCase().indexOf(k)>=0||String(p.st.aliases||'').toLowerCase().indexOf(k)>=0;
+      if(i<0&&!inName) return; hits++;
+      var d=h('div',{cls:'ln'}); d.appendChild(ent(t.single?t.name:label(p),t.single?t.name:short(p)));
+      if(i>=0) d.appendChild(h('span',{cls:'dim',text:'  '+(i>30?'…':'')+body.slice(Math.max(0,i-30),i+k.length+50)+(i+k.length+50<body.length?'…':'')}));
+      LOG.appendChild(d);
+    });
+    var notes=Object.keys(FILES).filter(function(f){return !typeForPath(f)&&!/^meta\//i.test(f)&&String(FILES[f]).toLowerCase().indexOf(k)>=0;}).slice(0,5);
+    if(notes.length) out('Loose notes: '+notes.map(function(f){return '[['+baseName(f)+']]';}).join(', '));
+    if(!hits&&!notes.length) out('Nothing you have written mentions that.','dim'); else if(hits>=15) out('First 15 shown. Use a longer word to narrow it.','dim');
+  }
+
+  /* ---- how far along a place is ---- */
+  function counts(x){   // [answered, total]
+    var keep=function(q){return q.k!=='tick'&&q.pk!=='check'&&!(q.k==='row'&&fixedOf(partAt(q)).length);};
+    var all=blanks(x,true).filter(keep).length, left=blanks(x).filter(keep).length; return [all-left,all];
+  }
+  function bar(a,b){var n=b?Math.round(a/b*10):0; return new Array(n+1).join('█')+new Array(11-n).join('░')+' ';}
+  function progress(){
+    var p=here(), sum=function(list){var a=0,b=0,ess=0; list.forEach(function(x){var c=counts(x); a+=c[0]; b+=c[1]; if(!starter(x).length) ess++;}); return {a:a,b:b,ess:ess,n:list.length};};
+    var row=function(name,list){ if(!list.length) return; var s=sum(list); out(bar(s.a,s.b)+name+' ('+s.n+'): '+s.a+' of '+s.b+' answered · essentials done on '+s.ess+' of '+s.n); };
+    gap();
+    if(!p){
+      out('Progress: the whole world','hd');
+      var pages=allPages().filter(function(x){return started(x)&&!BY[x.type].single;});
+      [['Places','place'],['People','person'],['Creatures','creature'],['Quests','quest'],['Items','item'],['Lore','lore'],['Peoples and factions','group']].forEach(function(c){row(c[0],pages.filter(function(x){return catOf(BY[x.type])===c[1];}));});
+      var singles=TYPES.filter(function(t){return t.single;}), st=singles.filter(function(t){return PAGES['s:'+t.name]&&started(PAGES['s:'+t.name]);});
+      out(bar(st.length,singles.length)+'Rule pages: '+st.length+' of '+singles.length+' started');
+      return out('Stand in a place and ask again for that place alone.','dim');
+    }
+    out('Progress: '+short(p),'hd'); var c=counts(p), all=inside(p);
+    out(bar(c[0],c[1])+short(p)+' itself: '+c[0]+' of '+c[1]+' answered');
+    row('Places here',all.filter(function(x){return isPlace(x)&&whereOf(x)===p;})); row('People',all.filter(function(x){return CATOF[x.type]==='person';})); row('Creatures',all.filter(function(x){return CATOF[x.type]==='creature';}));
+    row('Quests',all.filter(function(x){return CATOF[x.type]==='quest';})); row('Things',all.filter(function(x){return CATOF[x.type]==='item';})); row('Lore',all.filter(function(x){return CATOF[x.type]==='lore';}));
+    var g=gapsOf(p); if(g.length) out('Still missing: '+g.map(function(x){return 'a '+x[0].toLowerCase();}).join(', ')+'. `explore` asks for them.','dim');
+    var r=rumoursAt(p).length; if(r) out(r+(r===1?' name':' names')+' heard here and not written: `rumours`.','dim');
+    var words=[p].concat(all).filter(function(x){return (x.type==='Character'&&!partVal(x,'Lines','Greeting'))||(isPlace(x)&&!scene(x));}).length; if(words) out(words+' with no words a player would read yet: `preview`.','dim');
+  }
+
+  /* ---- questions put aside ---- */
+  function laterKey(q){return {id:q.p.id,k:q.k,si:q.si,pi:q.pi,name:q.name,key:q.key,r:q.r,c:q.c,ix:q.ix};}
+  function laterList(){   // drops the ones answered since
+    var out2=[], keep=[];
+    LATER.forEach(function(e){
+      var p=PAGES[e.id]; if(!p) return;
+      var q=blanks(p).filter(function(x){return x.k===e.k&&x.si===e.si&&x.pi===e.pi&&x.name===e.name&&x.key===e.key&&x.r===e.r&&x.c===e.c&&x.ix===e.ix;})[0];
+      if(q){out2.push(q); keep.push(e);}
+    });
+    LATER=keep; store.set('rpgwiki-later',LATER); return out2;
+  }
+  function showLater(arg){
+    var list=laterList(), n=parseInt(arg,10);
+    if(n>=1&&list[n-1]) return ask([list[n-1]],'change');
+    if(arg==='all'&&list.length) return ask(list,'fill');
+    gap(); out('Put aside for later','hd');
+    if(!list.length) return out('Nothing is waiting. While you are being asked something, `later` parks it here.','dim');
+    list.forEach(function(q,i){var d=h('div',{cls:'ln'}); d.appendChild(cmdBtn('later '+(i+1))); paint(d,'  '+wording(q)); LOG.appendChild(d);});
+    out('`later all` asks them in order.','dim');
+  }
+
+  /* ---- a dungeon or raid, walked room by room. The rooms are the lines of its table. ---- */
+  function roomTable(p){
+    var sec=p&&(p.type==='Dungeon'?'Rooms':p.type==='Raid'?'Wings and rooms':null); if(!sec) return null;
+    var t=BY[p.type], si=secIndex(t,sec); if(si<0||!t.sections[si].parts[0]||t.sections[si].parts[0].t!=='table') return null;
+    var P=t.sections[si].parts[0]; return {p:p,si:si,pi:0,P:P,sec:sec,name:P.cols.indexOf('Room'),desc:P.cols.indexOf('What is in it')};
+  }
+  function roomRows(rt){return rowsOf(rt.p,rt.si,rt.pi,rt.P).filter(function(r){return lineFilled(rt.P,r);});}
+  function inRoom(){var p=here(); if(!ROOM||!p||ROOM.id!==p.id){ROOM=null; return null;} var rt=roomTable(p); if(!rt||!roomRows(rt)[ROOM.r]){ROOM=null; return null;} return rt;}
+  var ROOMASK={'Purpose':'What is {r} for? Threshold, lesson, story, test, rest, exam or aftermath.','What is in it':'You look around {r}. What is in here?','Way onward':'How do you get out of {r} and deeper in?','Save point':'Can you rest and save in {r}?','Wing':'Which wing is {r} in?'};
+  function showRoom(asking){
+    var rt=inRoom(); if(!rt) return look();
+    var rows=roomRows(rt), r=rows[ROOM.r], nm=String(r[rt.name]||'').trim()||'Room '+(ROOM.r+1), qs=[]; gap();
+    var d=h('div',{cls:'ln hd'}); d.appendChild(document.createTextNode(nm)); d.appendChild(h('span',{cls:'dim',text:'  room '+(ROOM.r+1)+' of '+rows.length+' in '})); d.appendChild(ent(label(rt.p),short(rt.p))); LOG.appendChild(d);
+    ownRows(rt.p,rt.si,rt.pi,rt.P);
+    rt.P.cols.forEach(function(c,ci){
+      if(c==='#'||ci===rt.name) return; var v=String(r[ci]||'').trim();
+      if(v){var l=h('div',{cls:'ln kvl'}); l.appendChild(h('span',{cls:'dim',text:c+': '})); paint(l,v); LOG.appendChild(l);}
+      else qs.push({p:rt.p,k:'cell',si:rt.si,pi:rt.pi,r:ROOM.r,c:ci,label:nm+', '+lower(c),sec:rt.sec,cur:'',custom:(ROOMASK[c]||nm+' — '+lower(c)+'?').replace(/\{r\}/g,nm)});
+    });
+    var tail=function(){out((ROOM&&ROOM.r<rows.length-1?'`next room`':'`next room` to add the room after this one')+(ROOM&&ROOM.r>0?' · `previous room`':'')+' · `new creature <name>` puts something in this room · `out`','dim'); bottom();};
+    if(asking!==false&&qs.length) return ask(qs,'room',tail);
+    tail();
+  }
+  function newRoom(){
+    var rt=roomTable(here()), before=roomRows(rt).length;
+    ask([{p:rt.p,k:'row',si:rt.si,pi:rt.pi,cols:rt.P.cols,label:rt.sec,sec:rt.sec,cur:'',once:true}],'room',function(){
+      var n=roomRows(rt).length; if(n>before){ROOM={id:rt.p.id,r:n-1}; showRoom(false);} else out('No room added.','dim');
+    });
+  }
+  function goRoom(n){   // n: index to stand in
+    var p=here(), rt=roomTable(p); if(!rt) return out('Rooms are for dungeons and raids. `go <a dungeon>` first.','dim');
+    var rows=roomRows(rt);
+    if(n<0){ROOM=null; return look();}
+    if(n>=rows.length) return newRoom();
+    ROOM={id:p.id,r:n}; showRoom();
+  }
+  function roomAdd(p){   // something made while standing in a room goes into that room
+    var rt=inRoom(); if(!rt||rt.desc<0) return false;
+    var rows=ownRows(rt.p,rt.si,rt.pi,rt.P), r=rows[ROOM.r], old=String(r[rt.desc]||'').trim(); snap(rt.p); r[rt.desc]=(old?old+'; ':'')+linkTo(p); commit(rt.p); return true;
+  }
+
+  /* ---- following a path: a quest chain in order, or the zones by level ---- */
+  function tourNext(){
+    if(!TOUR) return;
+    while(++TOUR.i<TOUR.list.length){
+      var x=PAGES[TOUR.list[TOUR.i]], n=TOUR.list.length; if(!x) continue;
+      if(TOUR.kind==='journey'){
+        if(!gapsOf(x).length&&!blanks(x).length){out('✓ '+linkTo(x)+' has nothing left to write.','dim'); continue;}
+        move(x); out('Stop '+(TOUR.i+1)+' of '+n+' on the journey. `explore` here as long as you like; `next` walks on.','dim'); return;
+      }
+      var b=blanks(x); if(!b.length){out('✓ '+linkTo(x)+' is fully written.','dim'); continue;}
+      gap(); out('Step '+(TOUR.i+1)+' of '+n+' on '+TOUR.name,'hd'); FOCUS=x.id; header(x); var g=gist(x); if(g) out(g);
+      return ask(starter(x).length?starter(x):b.slice(0,4),'tour',tourNext);
+    }
+    gap(); out('That is the end of '+TOUR.name+'.','ok'); TOUR=null;
+  }
+  function follow(arg){
+    var chains=allPages().filter(function(x){return x.type==='Quest Chain'&&started(x);});
+    if(!arg){ if(!chains.length) return out('There are no quest chains yet. `new quest chain <name>` makes one.','dim'); gap(); out('Quest chains','hd'); return out(names(chains)+'. `follow <one>`.'); }
+    var c=one(arg,function(x){return x.type==='Quest Chain';},'quest chain'); if(c===null) return; if(!c) return out('No quest chain is called that. `follow` lists them.','dim');
+    var ids=[], seen={}, add=function(q){ if(q&&q.type==='Quest'&&!seen[q.id]){seen[q.id]=1; ids.push(q.id);} }, si=secIndex(BY['Quest Chain'],'Quests in order');
+    (((c.st.vals||{})[si]||{})[0]||[]).forEach(function(r){r.forEach(function(cell){var m, re=linkRe(); while((m=re.exec(String(cell||'')))) add(pix()[m[1].trim().toLowerCase()]);});});
+    allPages().filter(function(q){return q.type==='Quest'&&started(q)&&propPage(q,'chain')===c;}).sort(function(a,b){return (parseFloat(a.st.props.level)||0)-(parseFloat(b.st.props.level)||0)||label(a).localeCompare(label(b));}).forEach(add);
+    if(!ids.length) return out(linkTo(c)+' has no quests yet. `examine '+short(c)+'`, then `new quest <name>` and `set chain '+short(c)+'`, or list them with `table quests`.','dim');
+    TOUR={kind:'chain',list:ids,i:-1,name:short(c)}; out('Walking '+linkTo(c)+': '+ids.length+(ids.length===1?' quest':' quests')+' in order. You stop wherever something is blank.','dim'); tourNext();
+  }
+  function journey(){
+    var zones=allPages().filter(function(x){return x.type==='Zone'&&started(x);}), lv=function(z){var n=parseFloat(z.st.props.level_min); return isNaN(n)?9999:n;};
+    if(!zones.length) return out('There are no zones to walk yet. `go <a name>` makes the first.','dim');
+    zones.sort(function(a,b){return lv(a)-lv(b)||label(a).localeCompare(label(b));});
+    gap(); out('The journey, by level','hd');
+    out(zones.map(function(z){var a=z.st.props.level_min,b=z.st.props.level_max; return linkTo(z)+' '+(a||b?(a||'?')+'–'+(b||'?'):'(no levels set)');}).join('  →  '));
+    TOUR={kind:'journey',list:zones.map(function(z){return z.id;}),i:-1,name:'the journey'}; tourNext();
+  }
+
+  /* ---- a conversation: what the player says, then what they answer ---- */
+  function chat(p){
+    FOCUS=p.id; A={mode:'chat',p:p,said:null}; gap(); header(p);
+    out('You are in conversation with '+linkTo(p)+'. Type what the player says, then what '+short(p)+' answers. Each exchange is kept on their page. `bye` to leave.','dim');
+    out('You say:','ask'); chips(); bottom();
+  }
+  function chatSay(text){
+    var p=A.p, low=text.toLowerCase();
+    if(!text||/^(bye|stop|leave|goodbye|done)$/.test(low)){A=null; chips(); return out('You step away from '+linkTo(p)+'.','dim');}
+    if(A.said==null){A.said=text.replace(/^["“]|["”]$/g,''); out(short(p)+' answers:','ask'); return chips();}
+    var ans=text.replace(/^["“]|["”]$/g,''); snap(p); addExtra(p,'Dialogue','- **“'+A.said+'”** '+linkify(ans,p)); commit(p); sayLine(p,ans); noticed(ans,p);
+    A.said=null; out('Kept. You say:','ask'); chips();
+  }
+
+  /* ---- taking a page out of the world, or folding one into another ---- */
+  function linksTo(p){return allPages().filter(function(x){return x!==p&&started(x)&&linksOf(x).some(function(l){return pix()[l.name.toLowerCase()]===p;});});}
+  function doUnmake(p){   // true when it is gone
+    var path=pathOf(p);
+    if(vaultOn()&&FILES[path]!=null){
+      if(!vault.remove) return false;
+      try{vault.write('.trash/'+baseName(path)+'.md',FILES[path]);}catch(e){}
+      var ok=false; try{ok=!!vault.remove(path);}catch(e2){} if(!ok) return false;
+      delete FILES[path];
+    }
+    UNDO.push({unmade:JSON.stringify(p),what:label(p)});
+    delete PAGES[p.id]; delete SESSION[p.id]; if(HERE===p.id){HERE=null; store.set('rpgwiki-here',null);} if(FOCUS===p.id) FOCUS=null; if(ROOM&&ROOM.id===p.id) ROOM=null;
+    TRAIL=TRAIL.filter(function(i){return i!==p.id;}); savePages(); indexNotes(); IX=nameIndex(); dirty(); return true;
+  }
+  function unmake(p){
+    if(BY[p.type].single) return out('Rule pages are part of the vault and cannot be unmade. `change <word>` rewrites any answer on them.','dim');
+    var n=linksTo(p).length, nm=short(p);
+    A={mode:'confirm',then:function(){
+      if(!doUnmake(p)) return out('The note could not be removed from the vault. If this is an older copy of the app, update it; otherwise close Obsidian and try again.','warn');
+      out(nm+' is gone.'+(vaultOn()?' A copy of the note is in the vault’s .trash folder.':'')+(n?' The '+n+(n===1?' page that mentions':' pages that mention')+' it now '+(n===1?'has':'have')+' a loose end: `rumours`.':'')+' `undo` brings it back.','ok');
+    }};
+    gap(); out('Unmake '+nm+'? The whole page is removed'+(n?', and '+n+(n===1?' page links':' pages link')+' to it':'')+'.','ask');
+  }
+  function relinkAll(map,skip){
+    var n=0;
+    allPages().forEach(function(x){ if(x!==skip&&relink(x,map)){n++; commit(x);} });
+    if(vaultOn()) Object.keys(FILES).forEach(function(path){
+      if(typeForPath(path)||/^meta\//i.test(path)||/^\./.test(path)) return;
+      var txt=FILES[path], neu=txt.split('\n').map(function(l){return swapLinks(l,map,/^\s*\|/.test(l));}).join('\n');
+      if(neu!==txt){var ok=false; try{ok=vault.write(path,neu);}catch(e){} if(ok){FILES[path]=neu; n++;}}
+    });
+    return n;
+  }
+  function doMerge(a,b){
+    var t=BY[b.type], sa=a.st, sb=b.st, kept=[]; snap(b); sb.vals=sb.vals||{};
+    t.props.forEach(function(pr){ if(pr.kind==='check'){ if(sa.props[pr.key]) sb.props[pr.key]=true; } else if(!String(sb.props[pr.key]||'').trim()&&String(sa.props[pr.key]||'').trim()) sb.props[pr.key]=sa.props[pr.key]; });
+    var al=String(sb.aliases||'').split(',').concat(String(sa.aliases||'').split(','),[short(a)]).map(function(x){return x.trim();}).filter(function(x,i,arr){return x&&x.toLowerCase()!==short(b).toLowerCase()&&arr.map(function(y){return y.toLowerCase();}).indexOf(x.toLowerCase())===i;}); sb.aliases=al.join(', ');
+    t.sections.forEach(function(S,si){
+      var va=(sa.vals||{})[si]||{}, vb=(sb.vals[si]=sb.vals[si]||{});
+      S.parts.forEach(function(P,pi){
+        var x=va[pi]; if(x==null) return;
+        if(P.t==='fields'){vb[pi]=vb[pi]||{}; P.names.forEach(function(n){var av=String(x[n]||'').trim(), bv=String(vb[pi][n]||'').trim(); if(!av||av===bv) return; if(!bv) vb[pi][n]=av; else kept.push(n+': '+av);});}
+        else if(P.t==='text'||P.t==='list'){var at=String(x||'').trim(), bt=String(vb[pi]||'').trim(); if(at&&at!==bt) vb[pi]=bt?bt+'\n'+at:at;}
+        else if(P.t==='check'){vb[pi]=vb[pi]||[]; P.items.forEach(function(it,i){ if(x[i]) vb[pi][i]=true; });}
+        else if(P.t==='table'){
+          var f=fixedOf(P).length, rb=ownRows(b,si,pi,P), have=rb.map(function(r){return JSON.stringify(P.cols[0]==='#'?r.slice(1):r);});
+          x.forEach(function(r,i){
+            if(i<f&&rb[i]){r.forEach(function(c,ci){ if(ci&&String(c||'').trim()&&!String(rb[i][ci]||'').trim()) rb[i][ci]=c; }); return;}
+            if(!lineFilled(P,r)||have.indexOf(JSON.stringify(P.cols[0]==='#'?r.slice(1):r))>=0) return; rb.push(r.slice());
+          });
+          if(P.cols[0]==='#') rb.forEach(function(r,i){r[0]=String(i+1);});
+        }
+      });
+    });
+    if(String(sa.extra||'').trim()) sb.extra=(String(sb.extra||'').trim()?String(sb.extra).replace(/\s+$/,'')+'\n\n':'')+String(sa.extra).trim();
+    kept.forEach(function(k){addExtra(b,'Notes','- From '+short(a)+' — '+k);});
+    var map={}, e={neu:label(b),show:short(b),drop:{}}; e.drop[short(a).toLowerCase()]=1; e.drop[label(a).toLowerCase()]=1; map[label(a).toLowerCase()]=e; map[short(a).toLowerCase()]=e;
+    String(sa.aliases||'').split(',').forEach(function(x){x=x.trim().toLowerCase(); if(x&&!map[x]){map[x]=e;}});
+    commit(b); var n=relinkAll(map,a), gone=doUnmake(a);
+    return {links:n,kept:kept.length,gone:gone};
+  }
+  function merge(a,b){
+    if(a===b) return out('That is the same page.','dim');
+    if(a.type!==b.type||BY[a.type].single) return out('Only two pages of the same kind can be merged: '+linkTo(a)+' is a '+a.type.toLowerCase()+', '+linkTo(b)+' is a '+b.type.toLowerCase()+'.','dim');
+    var na=short(a);
+    A={mode:'confirm',then:function(){
+      var r=doMerge(a,b); FOCUS=b.id;
+      out(na+' is now part of '+linkTo(b)+'. Blank answers were filled from it'+(r.kept?', '+r.kept+(r.kept===1?' answer that differed is':' answers that differed are')+' kept under Notes':'')+(r.links?', and '+r.links+(r.links===1?' page had':' pages had')+' links repointed':'')+'.'+(r.gone?'':' The old note could not be removed from the vault, so delete it in Obsidian.'),'ok');
+    }};
+    gap(); out('Merge '+na+' into '+short(b)+'? '+short(b)+' keeps its own answers; anything it lacks comes from '+na+', every link is repointed, and '+na+' is removed.','ask');
+  }
+  /* ---- a new page that starts as a copy of one of yours ---- */
+  function createLike(kind,name,src){
+    name=String(name||'').trim(); if(!name) return out('It needs a name: `new '+kind.toLowerCase()+' <name> like '+short(src)+'`.','dim');
+    var ex=pix()[name.toLowerCase()]; if(ex) return out(linkTo(ex)+' already exists.','dim');
+    var p=make(kind,name), own=p.st, mine=JSON.parse(JSON.stringify(own.props)), copy=JSON.parse(JSON.stringify(src.st));
+    copy.aliases=own.aliases; copy.status='Idea'; Object.keys(mine).forEach(function(k){ if(mine[k]!==''&&mine[k]!=null&&mine[k]!==false) copy.props[k]=mine[k]; });
+    if(copy.extra) copy.extra=String(copy.extra).split(/^(?=## )/m).filter(function(b){return !/^## (Dialogue|More lines|Found here)\b/.test(b);}).join('').replace(/\s+$/,'');
+    p.st=copy; commit(p); FOCUS=p.id;
+    gap(); out('✦ New '+kind.toLowerCase()+': '+linkTo(p)+', starting as a copy of '+linkTo(src)+'.','ok');
+    out('For each answer below: type what is different, or `skip` to keep it as it is.','dim');
+    var extra=FIRST[kind]||[], qs=blanks(p,true).filter(function(q){return (q.k==='field'||q.k==='text'||q.k==='list')&&(q.si===0||extra.some(function(x){return x[0]===q.sec&&(!x[1]||x[1]===q.name);}));});
+    ask(qs,'change',function(){gap(); out('Everything else on '+linkTo(p)+' is as it was on '+linkTo(src)+'. `examine` to read it, `change <word>` for anything else that differs.','dim');});
+  }
+
   /* ---- commands ---- */
   function echo(text){LOG.appendChild(h('div',{cls:'ln you',text:'> '+text})); bottom();}
   function target(arg,what){   // the page a command is about: named, or the last one looked at
@@ -3315,8 +3585,19 @@ var PLAY=(function(){
   }
   function findSec(p,words){var t=BY[p.type], k=words.toLowerCase(), i=-1; t.sections.forEach(function(S,si){var n=(S.title||t.name).toLowerCase(); if(i<0&&n===k) i=si;}); if(i<0) t.sections.forEach(function(S,si){var n=(S.title||t.name).toLowerCase(); if(i<0&&n.indexOf(k)>=0) i=si;}); return i;}
   function rehome(p,H){   // true when something changed
-    var props=infer(p.type,null,H), ch=false; snap(p);
-    Object.keys(props).forEach(function(k){ if(p.st.props[k]!==props[k]){p.st.props[k]=props[k]; ch=true;} });
+    var props=infer(p.type,null,H), ch=false, tag='[['+label(p);
+    allPages().forEach(function(pl){   // take it off the list of wherever it was
+      if(pl===H||!isPlace(pl)||bodyText(pl).indexOf(tag)<0) return; var s=pl.st, did=false, before=JSON.stringify(s);
+      if(s.extra&&s.extra.indexOf(tag)>=0){
+        var on=false, L=s.extra.split('\n').filter(function(l){ if(/^## /.test(l)) on=/^## Found here\s*$/.test(l); return !(on&&/^- /.test(l)&&l.indexOf(tag)>=0); });
+        L=L.filter(function(l,i){ if(!/^## Found here\s*$/.test(l)) return true; for(var j=i+1;j<L.length&&!/^## /.test(L[j]);j++) if(L[j].trim()) return true; return false; });
+        s.extra=L.join('\n').replace(/\n{3,}/g,'\n\n').replace(/\s+$/,'');
+      }
+      if(pl.type==='Settlement'){var si=secIndex(BY.Settlement,'Who and what is here'), v=(s.vals||{})[si]; if(v&&v[0]) v[0]=v[0].filter(function(r){return !(String(r[1]||'').indexOf(tag)>=0&&!String(r[0]||'').trim()&&!String(r[2]||'').trim());});}
+      if(JSON.stringify(s)!==before){UNDO.push({id:pl.id,st:before,what:label(pl)}); commit(pl); did=true; ch=true;}
+    });
+    snap(p);
+    Object.keys(props).forEach(function(k){ if(!/^level/.test(k)&&p.st.props[k]!==props[k]){p.st.props[k]=props[k]; ch=true;} });
     if(ch) commit(p); else UNDO.pop();
     dirty(); if(whereOf(p)!==H){addHere(H,p); ch=true;}
     return ch;
@@ -3328,10 +3609,26 @@ var PLAY=(function(){
     if(/^(help|\?|commands)$/.test(verb)) return help(arg);
     if(verb==='map') return map();
     if(verb==='clear'){LOG.textContent=''; return out('The screen is clear. Nothing was deleted.','dim');}
+    if(verb==='next'&&!arg&&TOUR) return tourNext();
+    if((verb==='next'&&(!arg&&inRoom()||/^room$/.test(arg)))||(verb==='enter'&&!arg&&roomTable(here()))){ if(!roomTable(here())) return out('Rooms are for dungeons and raids.','dim'); return goRoom(inRoom()?ROOM.r+1:0); }
+    if(/^(previous|prev)$/.test(verb)){ if(!inRoom()) return out('You are not in a room.','dim'); return goRoom(ROOM.r-1); }
+    if(verb==='room'&&/^\d+$/.test(arg)) return goRoom(parseInt(arg,10)-1);
     if(/^(explore|next|wander)$/.test(verb)&&!arg) return explore();
+    if(/^(rumours?|rumors?|heard)$/.test(verb)) return rumours();
+    if(/^(find|search)$/.test(verb)) return arg.length>1?find(arg):out('Find what? `find <a word>`.','dim');
+    if(verb==='progress') return progress();
+    if(verb==='later') return showLater(arg);
+    if(verb==='follow') return follow(arg);
+    if(verb==='journey') return journey();
+    if(/^(chat|converse|conversation)$/.test(verb)){p=arg?one(arg.replace(/^with\s+/i,''),function(x){return CATOF[x.type]==='person';},'person'):(f&&CATOF[f.type]==='person'?f:null); if(p===null) return; if(!p) return out('Chat with whom? `chat <name>`, or `talk <name>` first.','dim'); return chat(p);}
+    if(/^(unmake|delete|destroy)$/.test(verb)){p=arg?one(arg,null,'thing'):f; if(p===null) return; if(!p) return out('Unmake what? `unmake <name>`.','dim'); return unmake(p);}
+    if(verb==='merge'){mm=/^(.+?)\s+(?:into|with)\s+(.+)$/i.exec(arg); if(!mm) return out('`merge <the one to remove> into <the one to keep>`','dim'); var ma=one(mm[1],null,'thing'), mb=one(mm[2],null,'thing'); if(ma===null||mb===null) return; if(!ma||!mb) return out('Both pages need to exist.','dim'); return merge(ma,mb);}
+    if(/^(text|size)$/.test(verb)){var sz=arg.replace(/^size\s*/i,'').toLowerCase(), order=['small','medium','large','huge'], cur=store.get('rpgwiki-playsize','medium'); if(/^(bigger|larger|\+)$/.test(sz)) sz=order[Math.min(3,order.indexOf(cur)+1)]; if(/^(smaller|-)$/.test(sz)) sz=order[Math.max(0,order.indexOf(cur)-1)]; if(!SIZES[sz]) return out('`text small`, `text medium`, `text large`, `text huge`, or `text bigger` / `text smaller`.','dim'); store.set('rpgwiki-playsize',sz); applySize(); fit(); return out('Text is '+sz+'.','dim');}
     if(/^(wonder|spark|muse)$/.test(verb)) return wonder();
     if(verb==='undo'){
-      var u=UNDO.pop(); if(!u||!PAGES[u.id]) return out('Nothing to take back.','dim');
+      var u=UNDO.pop();
+      if(u&&u.unmade){var bk=JSON.parse(u.unmade); PAGES[bk.id]=bk; bk.sync=null; commit(bk); IX=nameIndex(); return out(linkTo(bk)+' is back.','ok');}
+      if(!u||!PAGES[u.id]) return out('Nothing to take back.','dim');
       PAGES[u.id].st=JSON.parse(u.st); commit(PAGES[u.id]); return out('Taken back: '+linkTo(PAGES[u.id])+' is as it was before your last change to it.','dim');
     }
     if(/^(today|recap|session)$/.test(verb)){
@@ -3347,6 +3644,7 @@ var PLAY=(function(){
       try{ok=vault.write(nm,'```\n'+LOG.innerText.replace(/```/g,"'''")+'\n```\n');}catch(e){} if(ok){FILES[nm]=''; indexNotes();}
       return out(ok?'Kept as '+nm:'The vault could not be written just now.','dim');
     }
+    if(/^(out|up|leave|exit)$/.test(verb)&&!arg&&inRoom()){ROOM=null; return look();}
     if(/^(out|up|leave|exit)$/.test(verb)&&!arg){p=here(); if(!p) return out('You are already looking at the whole world.','dim'); var up=whereOf(p); if(up) return move(up); TRAIL.push(HERE); HERE=null; store.set('rpgwiki-here',null); return look();}
     if(verb==='back'&&!arg){ if(!TRAIL.length) return out('There is nowhere to go back to yet.','dim'); var id=TRAIL.pop(); HERE=PAGES[id]?id:null; store.set('rpgwiki-here',HERE); return look(); }
     if(/^(road|path)$/.test(verb)){
@@ -3359,7 +3657,7 @@ var PLAY=(function(){
       p=one(arg,isPlace,'place'); if(p===null) return; if(p) return move(p);
       var other=seek(arg)[0];
       if(other&&pix()[clean(arg).toLowerCase()]===other) return out(linkTo(other)+' is not a place you can walk into. Try `examine '+short(other)+'`.','dim');
-      var nm2=named(arg); return pick('There is no place called '+titleCase(nm2)+' yet. What kind of place is it?',suggest(),function(k){create(k,nm2,'New '+k.toLowerCase());});
+      var nm2=heard(arg); return pick('There is no place called '+titleCase(nm2)+' yet. What kind of place is it?',suggest(),function(k){create(k,nm2,'New '+k.toLowerCase());});
     }
     if(/^(ask)$/.test(verb)&&(mm=/^(?:(.+?)\s+)?about\s+(.+)$/i.exec(arg))){
       p=mm[1]?one(mm[1],function(x){return CATOF[x.type]==='person';},'person'):(f&&CATOF[f.type]==='person'?f:null);
@@ -3371,19 +3669,21 @@ var PLAY=(function(){
       if(!arg) return out('Talk to whom? `talk <name>`. A name nobody has yet becomes a new character.','dim');
       p=one(arg.replace(/^to\s+/i,''),function(x){return CATOF[x.type]==='person';},'person'); if(p===null) return; if(p) return talk(p);
       var o2=pix()[clean(arg).toLowerCase()]; if(o2) return out(linkTo(o2)+' does not talk back. Try `examine '+short(o2)+'`.','dim');
-      return create('Character',named(arg),'Someone new steps out of the crowd');
+      return create('Character',heard(arg),'Someone new steps out of the crowd');
     }
     if(/^(preview|playtest|read)$/.test(verb)&&(verb!=='read'||!arg)){p=arg?one(arg,isPlace,'place'):here(); if(!p) return out('Stand in a place first: `go <place>`.','dim'); return preview(p);}
     if(/^(examine|x|inspect|read|look)$/.test(verb)){
       if(!arg){p=target(''); return p&&examine(p);}
       p=one(arg.replace(/^at\s+/i,''),null,'thing'); if(p===null) return; if(p) return examine(p);
       t=single(arg); if(t&&clean(arg).length>3) return rules(t);
-      return create(null,named(arg));
+      return create(null,heard(arg));
     }
     if(/^(new|make|create)$/.test(verb)){
       if(!arg) return pick('Make what?',['Zone','Settlement','Character','Creature','Quest','Weapon','Dungeon','Boss','Landmark','Faction','Lore Entry'],function(k){create(k,'');});
       var w=arg.split(/\s+/), kind=null, rest='';
       for(var n=Math.min(4,w.length);n>=1&&!kind;n--){var k=kindOf(w.slice(0,n).join(' ')); if(k&&!BY[k].single){kind=k; rest=w.slice(n).join(' ');}}
+      var lk=/^(.*?)\s*\blike\s+(.+)$/i.exec(kind?rest:arg);
+      if(lk){var src=one(lk[2],kind?function(x){return x.type===kind;}:null,'thing'); if(src===null) return; if(src&&!BY[src.type].single) return createLike(kind||src.type,lk[1].replace(/^(called|named)\s+/i,''),src);}
       if(kind){
         rest=rest.replace(/^(called|named)\s+/i,'').replace(/^:\s*/,'');
         var many=rest.split(/\s*[,;]\s*|\n/).map(function(x){return x.trim();}).filter(Boolean);
@@ -3562,7 +3862,7 @@ var PLAY=(function(){
       UI={inp:inp,chips:h('div',{cls:'pchips',id:'pchips'}),stat:h('p',{cls:'pstat',id:'pstat',text:' '}),tip:h('div',{cls:'ptip',id:'ptip',hidden:'hidden'})};
       var bar=h('div',{cls:'pbar'},UI.tip,UI.chips,h('div',{cls:'pline'},h('span',{cls:'pcaret','aria-hidden':'true',text:'>'}),inp,h('button',{type:'button',cls:'primary',id:'psend',text:'Send',onclick:function(){send(true);}})),UI.stat);
       box.appendChild(LOG); box.appendChild(bar);
-      LOG.addEventListener('click',tapLog);
+      LOG.addEventListener('click',tapLog); applySize();
       window.addEventListener('resize',fit);
       var old=store.get('rpgwiki-playlog','');
       if(old){

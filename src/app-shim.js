@@ -71,7 +71,8 @@
     list:function(){return A.listVault();},                                    // JSON list of every .md path
     read:function(p){var r=A.readVaultFile(String(p)); return r&&r.charAt(0)==='1'?r.slice(1):null;},
     write:function(p,t){return !!A.writeVaultFile(String(p),String(t));},
-    rename:A.renameVaultFile?function(p,n){return !!A.renameVaultFile(String(p),String(n));}:null   // keeps the note, changes its file name
+    rename:A.renameVaultFile?function(p,n){return !!A.renameVaultFile(String(p),String(n));}:null,   // keeps the note, changes its file name
+    remove:A.deleteVaultFile?function(p){return !!A.deleteVaultFile(String(p));}:null                 // takes one note out of the vault
   }:null;
 
   window.claude={use:function(name){return Promise.resolve(name==='sample'?sample:name==='downloads'?downloads:name==='vault'?vault:null);}};
