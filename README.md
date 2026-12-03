@@ -5,7 +5,7 @@ Fills out the **RPG World Wiki** Obsidian vault one small step at a time. Pick a
 - A **Next step** card always suggests one thing to do, in a sensible order.
 - **57 forms**: every template in the vault (zones, races, factions, quests, dungeons, raids, bosses, weapons, classes and so on) and every one-off page (Game Overview, World Overview, Magic and the rule pages under Systems).
 - A new page is a name and a few short answers. Everything else sits under **Go deeper** and is optional.
-- **Three tabs:** Build (the next step), Wiki (read everything) and Loose ends.
+- **Four tabs:** Home (the next step), Wiki (read everything), New (start any kind of page from one screen) and Loose ends. Every Back link says where it goes.
 - **Wiki** shows every note in the vault, laid out like the vault's folders, whether or not the app made it: your pages, the list pages, Home, the blank rule pages, the templates and any note you add yourself. Pages open as wiki articles with a summary line, an infobox of facts, a contents list, tappable links, "What links here" and the folder they live in. Obsidian's live tables are replaced by a list of the pages they would show.
 - **Search** covers the name and text of every note in the vault.
 - **Loose ends** lists names you have mentioned but not written, gaps such as a zone with no quests, and level ranges no zone covers.
