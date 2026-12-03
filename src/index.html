@@ -148,6 +148,13 @@ button.small.primary{font-weight:600}
 .tabs{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);margin:6px -16px -24px;padding:0 8px 6px;display:flex}
 .tabs button{flex:1 1 auto;white-space:nowrap;font-size:.92rem;padding:8px 6px;border:0;border-top:2px solid transparent;border-radius:0;background:none;color:var(--muted);min-height:50px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
 .tabs button.on{color:var(--accent);border-top-color:var(--accent)}
+.bigrow{display:flex;gap:10px;flex-wrap:wrap}
+.bignum{flex:1 1 120px;background:var(--field);border-radius:6px;padding:10px 12px;min-width:0}
+.bignum .k{font-size:.78rem;font-weight:600;color:var(--muted)}
+.bignum .v{font-size:1.5rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.spark{width:100%;height:70px;color:var(--accent);display:block}
+.sparkwrap{display:flex;flex-direction:column;gap:2px}
+td{font-variant-numeric:tabular-nums}
 .tip{font-size:.84rem;color:var(--muted);margin:0 0 6px}
 .about{display:flex;flex-direction:column;gap:4px;font-size:.9rem}
 .about b{font-weight:600}
@@ -183,6 +190,10 @@ button.small.primary{font-weight:600}
     <div class="stack" style="gap:4px"><h1 class="wtitle">New page</h1><p class="hint">Pick what you are making. You get a name and a few short questions; everything else is optional.</p></div>
     <div class="field"><label class="sr" for="kq">Find a kind of page</label><input type="text" id="kq" autocomplete="off" placeholder="Find a kind of page, like quest or weapon"></div>
     <div id="newbody" class="stack"></div>
+  </div>
+
+  <div id="tool" class="stack" hidden>
+    <div id="toolbody" class="stack"></div>
   </div>
 
   <div id="loose" class="stack" hidden>
@@ -426,8 +437,53 @@ function hashText(s){
   var h=5381; for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0;
   return String(h>>>0)+':'+s.length;
 }
+/* ---- number tools: plain arithmetic, kept apart from the screens so it can be tested ---- */
+function nice(x){var s=x<100?5:x<1000?10:x<10000?50:x<100000?100:500; return Math.max(s,Math.round(x/s)*s);}
+function xpCurve(o){   // minutes per level rise from first to last along a curve; experience follows the minutes
+  var rows=[],total=0,mins=0,worst=0,prev=0;
+  for(var n=1;n<o.cap;n++){
+    var f=o.cap>2?(n-1)/(o.cap-2):0, m=o.first+(o.last-o.first)*Math.pow(f,o.shape);
+    var need=nice(o.base*n*(m/o.first)); total+=need; mins+=m;
+    if(prev){var jump=m/prev-1; if(jump>worst) worst=jump;} prev=m;   // the jump a player feels is in time, not in the size of the number
+    rows.push({level:n+1,need:need,total:total,minutes:Math.round(m),hours:Math.round(mins/6)/10});
+  }
+  return {rows:rows,hours:Math.round(mins/6)/10,worst:Math.round(worst*100)};
+}
+function bandTable(o){   // one row per stretch of levels, measured at its middle level
+  var rows=[];
+  for(var a=1;a<=o.cap;a+=o.size){
+    var b=Math.min(o.cap,a+o.size-1), mid=Math.round((a+b)/2);
+    var hp=Math.round(o.hp1*Math.pow(1+o.hpGrow/100,mid-1)), hit=Math.max(1,Math.round(o.hit1*Math.pow(1+o.hitGrow/100,mid-1)));
+    rows.push({band:a+(b>a?'–'+b:''),hp:hp,hit:hit,enemyHp:hit*o.normal,eliteHp:hit*o.elite,enemyHit:Math.max(1,Math.round(hp*o.share/100)),share:o.share,normal:o.normal,elite:o.elite});
+  }
+  return rows;
+}
+function fight(o){   // the player strikes first each round
+  var pd=o.pHit*o.pAcc/100, ed=o.eHit*o.eAcc/100;
+  var kill=pd>0?Math.ceil(o.eHP/pd):Infinity, die=ed>0?Math.ceil(o.pHP/ed):Infinity;
+  var taken=Math.min(o.pHP,Math.max(0,kill-1)*ed), left=kill===Infinity?0:Math.max(0,Math.round((o.pHP-taken)/o.pHP*100));
+  var wins=kill<=die&&kill!==Infinity;
+  return {kill:kill,die:die,left:wins?left:0,wins:wins,verdict:!wins?'The player loses this fight':left>=70?'Comfortable':left>=35?'Tense':'A close call',
+    row:wins&&left<100?Math.floor(100/(100-left)):wins?99:0};
+}
+function itemBudget(level,perLevel,rarity,slot){return Math.round(level*perLevel*rarity*slot);}
+function goldPlan(rows){
+  var save=0,out=[];
+  rows.forEach(function(r,i){
+    var s=save+r.earn-r.must, can=s>=r.opt, after=can?s-r.opt:s, next=rows[i+1]?rows[i+1].must:r.must;
+    var verdict=s<0?'Short by '+Math.round(-s):(r.opt>0&&!can)?'Cannot afford the big purchase':(next>0&&after>2*next)?'Piling up with little to buy':'Healthy';
+    out.push({band:r.band,earn:r.earn,must:r.must,opt:r.opt,savings:Math.round(after),verdict:verdict}); save=after;
+  });
+  return out;
+}
+function dropOdds(pct,kills,pity){
+  var p=Math.min(1,Math.max(0,pct/100)), need=function(q){return p>=1?1:p<=0?Infinity:Math.ceil(Math.log(1-q)/Math.log(1-p));};
+  var out={chance:Math.round((1-Math.pow(1-p,kills))*1000)/10,half:need(.5),ninety:need(.9),ninetyNine:need(.99),average:p>0?Math.round(1/p*10)/10:Infinity};
+  if(pity>0&&p>0){out.pityAverage=Math.round((1-Math.pow(1-p,pity))/p*10)/10; out.pityHit=Math.round(Math.pow(1-p,pity-1)*1000)/10;}
+  return out;
+}
 function safeName(n){return String(n||'').replace(/[\\\/:*?"<>|#^\[\]]/g,'').trim();}
-if(typeof module!=='undefined') module.exports={parseMarkdown:parseMarkdown,hashText:hashText,buildMarkdown:buildMarkdown,partOut:partOut,sectionFilled:sectionFilled,anyFilled:anyFilled,safeName:safeName};
+if(typeof module!=='undefined') module.exports={xpCurve:xpCurve,bandTable:bandTable,fight:fight,itemBudget:itemBudget,goldPlan:goldPlan,dropOdds:dropOdds,parseMarkdown:parseMarkdown,hashText:hashText,buildMarkdown:buildMarkdown,partOut:partOut,sectionFilled:sectionFilled,anyFilled:anyFilled,safeName:safeName};
 </script>
 <script>
 (function(){
@@ -635,7 +691,7 @@ function restoreBackup(text){
 var ONLY=false;   // editing a single section opened from an article
 var STACK=[], TAB=store.get('rpgwiki-tab','build');
 function setView(v){
-  ['home','wiki','new','edit','read','loose'].forEach(function(n){$(n).hidden=(n!==v);});
+  ['home','wiki','new','edit','read','loose','tool'].forEach(function(n){$(n).hidden=(n!==v);});
   $('tabs').hidden=(v==='edit');
   ['build','wiki','new','loose'].forEach(function(n){$('tab-'+n).className=(n===TAB?'on':'');});
   $('back').textContent='‹ '+backLabel();
@@ -650,6 +706,7 @@ function backLabel(){   // says where Back goes
   if(d.v==='read'||d.v==='edit') return PAGES[d.id]?label(PAGES[d.id]):'Back';
   if(d.v==='note') return baseName(d.path);
   if(d.v==='wiki') return d.dir?showName(d.dir):'Wiki';
+  if(d.v==='tool') return d.id?TOOLS.filter(function(t){return t[0]===d.id;})[0][1]:'Number tools';
   return 'Back';
 }
 /* ---- New: one place to start any kind of page ---- */
@@ -682,7 +739,7 @@ function leaveEdit(){
 }
 var DIR=0, BASEY={};   // DIR: 1 going deeper, -1 coming back, 0 changing tab
 function arrive(){
-  var el=null; ['home','wiki','new','edit','read','loose'].forEach(function(n){ if(!$(n).hidden) el=$(n); });
+  var el=null; ['home','wiki','new','edit','read','loose','tool'].forEach(function(n){ if(!$(n).hidden) el=$(n); });
   if(!el) return;
   el.classList.remove('goR','goL','goF'); void el.offsetWidth; el.classList.add(DIR>0?'goR':DIR<0?'goL':'goF');
 }
@@ -730,6 +787,7 @@ function show(d){
   else if(d.v==='wiki'){setView('wiki'); renderWiki(d);}
   else if(d.v==='loose'){setView('loose'); renderLoose();}
   else if(d.v==='make'){setView('loose'); renderMake(d);}
+  else if(d.v==='tool'){setView('tool'); renderTool(d);}
   window.scrollTo(0,0); arrive();
 }
 function nav(d){
@@ -854,6 +912,8 @@ function renderHome(){
     box.appendChild(oc);
   }
 
+  box.appendChild(h('button',{type:'button',cls:'item',id:'opentools',onclick:function(){nav({v:'tool'});}},
+    h('span',{cls:'grow',text:'Number tools'}),h('span',{cls:'pill',text:'5'})));
   box.appendChild(namingBox());
   box.appendChild(backupBox());
   if(/^\d+$/.test(String(window.__build||''))) box.appendChild(h('p',{cls:'buildtag',text:'Build '+window.__build}));
@@ -1383,6 +1443,230 @@ function renderMake(d){
     h('p',{cls:'hint',text:'Choose what kind of page it is and start it.'}),
     h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'maketype',text:'It is a'})),sel),
     h('button',{type:'button',cls:'primary',text:'Start this page',onclick:function(){STACK.pop(); newOf(sel.value,{name:d.name});}})));
+}
+
+/* ================= number tools: work the numbers out, then send them to the rule pages ================= */
+var TOOLS=[
+  ['xp','Experience curve','How long each level takes and how many hours to the cap.','Levelling and Experience'],
+  ['fight','Fight length','Health and hit sizes for each stretch of levels, and a single fight to try.','Stats and Formulas'],
+  ['item','Item budget','How many points an item gets for its level, rarity and slot.','Rarity and Item Budgets'],
+  ['gold','Gold by level band','What players earn against what they must buy.','Gold and Prices'],
+  ['drop','Drop chances','How many kills a drop really takes, and what bad-luck protection does.','Drops and Loot Rules']];
+var TDEF={
+  xp:{cap:40,first:15,last:180,shape:1.6,base:100},
+  fight:{cap:40,size:10,hp1:100,hpGrow:6,hit1:12,hitGrow:6,normal:4,elite:8,share:10,pHP:100,pHit:12,pAcc:90,eHP:48,eHit:10,eAcc:80,boss:14,raid:30},
+  item:{level:10,perLevel:2,rarity:'Rare',slot:'Weapon',
+    rar:{Common:1,Uncommon:1.2,Rare:1.45,Epic:1.75,Legendary:2.1},
+    slots:{Weapon:1,Chest:1,Legs:.85,Head:.75,Shoulders:.7,Hands:.6,Feet:.6,Ring:.5,Neck:.5,Trinket:.5}},
+  gold:{rows:[{band:'1–10',earn:120,must:60,opt:40},{band:'11–20',earn:450,must:220,opt:150},{band:'21–30',earn:1400,must:700,opt:600},{band:'31–40',earn:4000,must:1800,opt:2500}]},
+  drop:{pct:5,kills:20,pity:0}};
+var TS=store.get('rpgwiki-tools',{});
+function ts(id){ if(!TS[id]) TS[id]=JSON.parse(JSON.stringify(TDEF[id])); return TS[id]; }
+function tsave(){store.set('rpgwiki-tools',TS);}
+function num(v,d){v=parseFloat(v); return isFinite(v)?v:d;}
+function fmt(n){return n===Infinity?'never':String(Math.round(n*10)/10).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+function nIn(o,key,labelText,redo,step){
+  var id='t-'+key, i=h('input',{type:'text',inputmode:'decimal',id:id,autocomplete:'off'}); i.value=o[key];
+  i.addEventListener('input',function(){o[key]=num(i.value,0); tsave(); redo();});
+  return h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':id,text:labelText})),i);
+}
+function sIn(o,key,labelText,options,redo){
+  var id='t-'+key, s=h('select',{id:id}); options.forEach(function(x){s.appendChild(h('option',{value:String(x[0]),text:x[1]}));}); s.value=String(o[key]);
+  s.addEventListener('change',function(){o[key]=isNaN(+s.value)?s.value:+s.value; tsave(); redo();});
+  return h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':id,text:labelText})),s);
+}
+function big(label2,value,note){
+  return h('div',{cls:'bignum'},h('div',{cls:'k',text:label2}),h('div',{cls:'v',text:value}),note?h('div',{cls:'hint',text:note}):null);
+}
+/* ---- writing results into a rule page ---- */
+function rulePage(name){var id='s:'+name; if(!PAGES[id]) PAGES[id]={id:id,type:name,name:name,st:blank(BY[name]),copied:false}; return PAGES[id];}
+function secIndex(t,title){for(var i=0;i<t.sections.length;i++) if((t.sections[i].title||t.name)===title) return i; return -1;}
+function touch(p){p.copied=false; p.t=Date.now(); savePages();}
+function putTable(name,title,rows){
+  var p=rulePage(name), t=BY[name], si=secIndex(t,title), pi=-1; if(si<0) return -1;
+  t.sections[si].parts.forEach(function(P,k){ if(P.t==='table'&&pi<0) pi=k; }); if(pi<0) return -1;
+  (p.st.vals[si]=p.st.vals[si]||{})[pi]=rows.map(function(r){return r.map(String);}); touch(p); return si;
+}
+function putField(name,title,field,value){
+  var p=rulePage(name), t=BY[name], si=secIndex(t,title); if(si<0) return -1;
+  t.sections[si].parts.forEach(function(P,k){ if(P.t==='fields'&&P.names.indexOf(field)>=0){var v=(p.st.vals[si]=p.st.vals[si]||{}); (v[k]=v[k]||{})[field]=String(value);} });
+  touch(p); return si;
+}
+function putText(name,title,value){
+  var p=rulePage(name), t=BY[name], si=secIndex(t,title); if(si<0) return -1;
+  (p.st.vals[si]=p.st.vals[si]||{})[0]=String(value); touch(p); return si;
+}
+function sendBar(pageName,labelText,doSend){   // one button that writes to a rule page, then offers to open that part
+  var wrap=h('div',{cls:'stack',style:'gap:8px'}), msg=h('div',{cls:'stack',style:'gap:8px'});
+  wrap.appendChild(h('button',{type:'button',cls:'primary',text:labelText,onclick:function(){
+    var si=doSend(); msg.textContent='';
+    if(si<0){msg.appendChild(h('p',{cls:'toast err',text:'That part of '+pageName+' could not be found.'})); return;}
+    msg.appendChild(h('p',{cls:'toast',text:'Added to '+pageName+'. It is marked In progress until you save it.'}));
+    msg.appendChild(h('button',{type:'button',cls:'openpart',text:'Open that part of '+pageName,onclick:function(){editSection(rulePage(pageName),si);}}));
+  }}));
+  wrap.appendChild(msg); return wrap;
+}
+function sparkline(vals){
+  var w=320,hh=70,max=Math.max.apply(null,vals)||1, pts=vals.map(function(v,i){return (vals.length>1?i/(vals.length-1)*w:0).toFixed(1)+','+(hh-4-v/max*(hh-10)).toFixed(1);}).join(' ');
+  var ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'); svg.setAttribute('viewBox','0 0 '+w+' '+hh); svg.setAttribute('class','spark'); svg.setAttribute('role','img'); svg.setAttribute('aria-label','Minutes per level, rising from the first level to the last');
+  var pl=document.createElementNS(ns,'polyline'); pl.setAttribute('points',pts); pl.setAttribute('fill','none'); pl.setAttribute('stroke','currentColor'); pl.setAttribute('stroke-width','2'); svg.appendChild(pl);
+  return svg;
+}
+function renderTool(d){
+  var box=$('toolbody'); box.textContent='';
+  box.appendChild(h('button',{type:'button',cls:'link',id:'tback',text:'‹ '+backLabel(),onclick:goBack}));
+  if(!d.id){
+    box.appendChild(h('div',{cls:'stack',style:'gap:4px'},h('h1',{cls:'wtitle',text:'Number tools'}),
+      h('p',{cls:'hint',text:'Work the numbers out here, then send them to the matching rule page with one tap.'})));
+    var c=h('section',{cls:'card'});
+    TOOLS.forEach(function(t){
+      var g=h('span',{cls:'grow'}); g.appendChild(document.createTextNode(t[1])); var sn=h('span',{cls:'hint',text:t[2]}); sn.style.display='block'; g.appendChild(sn);
+      c.appendChild(h('button',{type:'button',cls:'item','data-tool':t[0],onclick:function(){nav({v:'tool',id:t[0]});}},g));
+    });
+    box.appendChild(c); return;
+  }
+  var meta=TOOLS.filter(function(t){return t[0]===d.id;})[0], o=ts(d.id), out=h('div',{cls:'stack',id:'toolout'});
+  box.appendChild(h('div',{cls:'stack',style:'gap:4px'},h('h1',{cls:'wtitle',text:meta[1]}),h('p',{cls:'hint',text:meta[2]+' Feeds: '+meta[3]+'.'})));
+  var grid=h('div',{cls:'row2'}), card=h('section',{cls:'card'},h('h2',{text:'Your numbers'}),grid), redo;
+  box.appendChild(card); box.appendChild(out);
+  var reset=h('button',{type:'button',cls:'ghost',text:'Start again from the suggested numbers',onclick:function(){delete TS[d.id]; tsave(); renderTool(d);}});
+
+  if(d.id==='xp'){
+    redo=function(){
+      out.textContent=''; var r=xpCurve({cap:Math.max(2,Math.min(200,Math.round(o.cap))),first:Math.max(1,o.first),last:Math.max(1,o.last),shape:o.shape,base:Math.max(1,o.base)});
+      var res=h('section',{cls:'card'},h('h2',{text:'What that gives'}),
+        h('div',{cls:'bigrow'},big('Hours to the cap',fmt(r.hours)),big('Biggest jump in time between levels','+'+r.worst+'%',r.worst>25?'Over 25% feels like a wall. Try a gentler curve.':'Smooth.')));
+      var sp=h('div',{cls:'sparkwrap'},sparkline(r.rows.map(function(x){return x.minutes;})),h('p',{cls:'hint',text:'Minutes per level, first to last'})); res.appendChild(sp);
+      res.appendChild(tableEl(['Level','Experience needed','Running total','Minutes','Hours so far'],r.rows.map(function(x){return [x.level,fmt(x.need),fmt(x.total),x.minutes,x.hours];})));
+      out.appendChild(res);
+      out.appendChild(sendBar('Levelling and Experience','Send to Levelling and Experience',function(){
+        var shapeName=o.shape<1.3?'steady':o.shape<2?'gentle start':'slow start, long late levels';
+        putField('Levelling and Experience','Shape','Level cap',Math.round(o.cap));
+        putField('Levelling and Experience','Shape','Experience formula','Minutes per level rise from '+o.first+' to '+o.last+' ('+shapeName+'). Experience needed = '+o.base+' x level x (minutes for that level / '+o.first+'), rounded.');
+        putField('Levelling and Experience','Shape','Hours to cap',r.hours);
+        return putTable('Levelling and Experience','Experience by level',r.rows.map(function(x){return [x.level,x.need,x.total];}));
+      }));
+      out.appendChild(reset);
+    };
+    grid.appendChild(nIn(o,'cap','Level cap',function(){redo();}));
+    grid.appendChild(nIn(o,'first','Minutes for the first level',function(){redo();}));
+    grid.appendChild(nIn(o,'last','Minutes for the last level',function(){redo();}));
+    grid.appendChild(sIn(o,'shape','How the time grows',[[1,'Steadily'],[1.6,'Gentle start'],[2.4,'Slow start, long late levels']],function(){redo();}));
+    grid.appendChild(nIn(o,'base','Experience to reach level 2',function(){redo();}));
+  }
+  else if(d.id==='fight'){
+    var grid2=h('div',{cls:'row2'}), out2=h('div',{cls:'stack'}), redo2;
+    redo=function(){
+      out.textContent=''; var rows=bandTable({cap:Math.max(1,Math.round(o.cap)),size:Math.max(1,Math.round(o.size)),hp1:o.hp1,hpGrow:o.hpGrow,hit1:o.hit1,hitGrow:o.hitGrow,normal:Math.max(1,Math.round(o.normal)),elite:Math.max(1,Math.round(o.elite)),share:o.share});
+      var mistakes=o.share>0?Math.floor(100/o.share):99;
+      var res=h('section',{cls:'card'},h('h2',{text:'Numbers by level band'}),
+        h('p',{cls:'hint',text:'Each row is measured at the middle level of its band. A normal enemy has enough health to last your target rounds, and can land about '+mistakes+' hits before the player falls.'}),
+        tableEl(['Band','Player health','Player hit','Normal enemy health','Elite health','Enemy hit'],rows.map(function(r){return [r.band,fmt(r.hp),fmt(r.hit),fmt(r.enemyHp),fmt(r.eliteHp),fmt(r.enemyHit)+' ('+r.share+'%)'];})));
+      out.appendChild(res);
+      out.appendChild(sendBar('Stats and Formulas','Send to Stats and Formulas',function(){
+        putTable('Stats and Formulas','Fight length targets',[['Normal enemy',o.normal+' rounds'],['Elite',o.elite+' rounds'],['Dungeon boss',o.boss+' rounds'],['Raid boss',o.raid+' rounds']]);
+        return putTable('Stats and Formulas','Numbers by level band',rows.map(function(r){return [r.band,r.hp,r.enemyHp,r.hit,r.share+'%',r.normal,r.elite];}));
+      }));
+    };
+    [['cap','Level cap'],['size','Levels in each band'],['hp1','Player health at level 1'],['hpGrow','Health growth per level (%)'],['hit1','Player hit at level 1'],['hitGrow','Hit growth per level (%)'],
+     ['normal','Rounds to beat a normal enemy'],['elite','Rounds to beat an elite'],['boss','Rounds for a dungeon boss'],['raid','Rounds for a raid boss'],['share','Enemy hit as a share of player health (%)']]
+      .forEach(function(x){grid.appendChild(nIn(o,x[0],x[1],function(){redo();}));});
+    box.appendChild(h('section',{cls:'card'},h('h2',{text:'Try one fight'}),h('p',{cls:'hint',text:'Put in any player and enemy to see how the fight goes. The player strikes first each round.'}),grid2));
+    redo2=function(){
+      out2.textContent=''; var f=fight(o);
+      out2.appendChild(h('section',{cls:'card',id:'fightout'},h('h2',{text:f.verdict}),
+        h('div',{cls:'bigrow'},big('Rounds to win',fmt(f.kill)),big('Health left',f.left+'%'),big('Such fights in a row',f.wins?(f.row>=99?'many':String(f.row)):'0','before needing rest'))));
+      out2.appendChild(reset);
+    };
+    [['pHP','Player health'],['pHit','Player hit'],['pAcc','Player chance to hit (%)'],['eHP','Enemy health'],['eHit','Enemy hit'],['eAcc','Enemy chance to hit (%)']]
+      .forEach(function(x){grid2.appendChild(nIn(o,x[0],x[1],function(){redo2();}));});
+    box.appendChild(out2); redo2();
+  }
+  else if(d.id==='item'){
+    var gear=allPages().filter(function(p){return started(p)&&(p.type==='Weapon'||p.type==='Armour Piece'||p.type==='Accessory');});
+    redo=function(){
+      out.textContent=''; var rm=num(o.rar[o.rarity],1), sw=num(o.slots[o.slot],1), b=itemBudget(o.level,o.perLevel,rm,sw);
+      var sum='Level '+o.level+' x '+o.perLevel+' per level x '+rm+' ('+o.rarity+') x '+sw+' ('+o.slot+') = '+b+' points';
+      out.appendChild(h('section',{cls:'card'},h('h2',{text:'Budget'}),h('div',{cls:'bigrow'},big('Points to spend',fmt(b))),h('p',{cls:'rich',id:'budgetsum',text:sum}),
+        h('p',{cls:'hint',text:'Spend exactly this many points on stats. A special effect costs points too.'})));
+      if(gear.length){
+        var sel=h('select',{id:'t-gear'}); sel.appendChild(h('option',{value:'',text:'Put this sum on an item page…'}));
+        gear.forEach(function(p,i){sel.appendChild(h('option',{value:String(i),text:label(p)}));});
+        var note=h('div',{cls:'stack',style:'gap:8px'});
+        sel.addEventListener('change',function(){
+          var p=gear[+sel.value]; if(!p) return; var t=BY[p.type], si=secIndex(t,'Numbers'); if(si<0) return;
+          t.sections[si].parts.forEach(function(P,k){ if(P.t==='fields'){var v=(p.st.vals[si]=p.st.vals[si]||{}); (v[k]=v[k]||{})['Power budget (show the maths)']=sum;} });
+          touch(p); note.textContent=''; note.appendChild(h('p',{cls:'toast',text:'Added to '+label(p)+'.'}));
+          note.appendChild(h('button',{type:'button',cls:'openpart',text:'Open that part of '+label(p),onclick:function(){editSection(p,si);}}));
+        });
+        out.appendChild(h('div',{cls:'field'},h('label',{cls:'sr','for':'t-gear',text:'Put this sum on an item page'}),sel)); out.appendChild(note);
+      }
+      out.appendChild(sendBar('Rarity and Item Budgets','Send the rules to Rarity and Item Budgets',function(){
+        putText('Rarity and Item Budgets','Budget formula','Points = item level x '+o.perLevel+' x rarity multiplier x slot weight, rounded.');
+        putTable('Rarity and Item Budgets','Slot weights',Object.keys(o.slots).map(function(k){return [k,o.slots[k]];}));
+        return putTable('Rarity and Item Budgets','Rarity ladder',Object.keys(o.rar).map(function(k,i){return [i+1,k,'','','',o.rar[k]];}));
+      }));
+      out.appendChild(reset);
+    };
+    grid.appendChild(nIn(o,'level','Item level',function(){redo();}));
+    grid.appendChild(nIn(o,'perLevel','Points per level',function(){redo();}));
+    grid.appendChild(sIn(o,'rarity','Rarity',Object.keys(o.rar).map(function(k){return [k,k];}),function(){redo();}));
+    grid.appendChild(sIn(o,'slot','Slot',Object.keys(o.slots).map(function(k){return [k,k];}),function(){redo();}));
+    var wg=h('div',{cls:'row2'});
+    Object.keys(o.rar).forEach(function(k){wg.appendChild(nIn(o.rar,k,k+' multiplier',function(){redo();}));});
+    Object.keys(o.slots).forEach(function(k){wg.appendChild(nIn(o.slots,k,k+' weight',function(){redo();}));});
+    box.insertBefore(h('details',{cls:'sec'},h('summary',{},h('span',{cls:'grow',text:'Change the multipliers and weights'})),h('div',{cls:'secbody'},wg)),out);
+  }
+  else if(d.id==='gold'){
+    var rowsBox=h('div',{cls:'stack',style:'gap:10px'}); card.replaceChild(rowsBox,grid);
+    redo=function(){
+      out.textContent=''; var plan=goldPlan(o.rows.map(function(r){return {band:r.band,earn:num(r.earn,0),must:num(r.must,0),opt:num(r.opt,0)};}));
+      out.appendChild(h('section',{cls:'card'},h('h2',{text:'How it plays out'}),
+        h('p',{cls:'hint',text:'Savings carry from one band to the next. The big purchase is bought when the player can afford it.'}),
+        tableEl(['Band','Earned','Must-buys','Big purchase','Savings at the end','Verdict'],plan.map(function(r){return [r.band,fmt(r.earn),fmt(r.must),fmt(r.opt),fmt(r.savings),r.verdict];}))));
+      out.appendChild(sendBar('Gold and Prices','Send to Gold and Prices',function(){
+        return putTable('Gold and Prices','By level band',plan.map(function(r){return [r.band,r.earn,r.must,r.opt,r.savings];}));
+      }));
+      out.appendChild(reset);
+    };
+    var drawRows=function(){
+      rowsBox.textContent='';
+      o.rows.forEach(function(r,i){
+        var g=h('div',{cls:'row2'}), mk=function(key,lab,text){
+          var id='t-g'+i+key, inp=h('input',{type:'text',id:id,autocomplete:'off',inputmode:text?false:'decimal'}); inp.value=r[key];
+          inp.addEventListener('input',function(){r[key]=text?inp.value:num(inp.value,0); tsave(); redo();});
+          return h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':id,text:lab})),inp);
+        };
+        g.appendChild(mk('band','Levels',true)); g.appendChild(mk('earn','Earned in normal play')); g.appendChild(mk('must','Must-buys')); g.appendChild(mk('opt','Big optional purchase'));
+        var legend=h('div',{cls:'legend'},h('span',{text:'Band '+(i+1)}));
+        if(o.rows.length>1) legend.appendChild(h('button',{type:'button',cls:'small',text:'Remove',onclick:function(){o.rows.splice(i,1); tsave(); drawRows(); redo();}}));
+        rowsBox.appendChild(h('div',{cls:'trow'},legend,g));
+      });
+      rowsBox.appendChild(h('button',{type:'button',cls:'ghost',text:'Add a band',onclick:function(){o.rows.push({band:'',earn:0,must:0,opt:0}); tsave(); drawRows(); redo();}}));
+    };
+    drawRows();
+  }
+  else if(d.id==='drop'){
+    redo=function(){
+      out.textContent=''; var r=dropOdds(o.pct,Math.max(0,Math.round(o.kills)),Math.max(0,Math.round(o.pity)));
+      var res=h('section',{cls:'card'},h('h2',{text:'What players will feel'}),
+        h('div',{cls:'bigrow'},big('Chance after '+Math.round(o.kills)+' kills',r.chance+'%'),big('Average kills for one',fmt(o.pity>0&&r.pityAverage?r.pityAverage:r.average))),
+        tableEl(['To be this sure of getting it','Kills needed'],[['Half of players have it',fmt(r.half)],['9 in 10 players have it',fmt(r.ninety)],['99 in 100 players have it',fmt(r.ninetyNine)]]));
+      if(o.pity>0&&r.pityHit!=null) res.appendChild(h('p',{cls:'rich',id:'pitynote',text:'With a guarantee on kill '+Math.round(o.pity)+', nobody waits longer than that, and about '+r.pityHit+'% of players reach the guarantee.'}));
+      else res.appendChild(h('p',{cls:'hint',text:'One player in a hundred needs '+fmt(r.ninetyNine)+' kills. A guaranteed drop after a set number of misses removes that worst case.'}));
+      out.appendChild(res);
+      out.appendChild(sendBar('Drops and Loot Rules','Add this drop to Drops and Loot Rules',function(){
+        var p=rulePage('Drops and Loot Rules'), t=BY['Drops and Loot Rules'], si=secIndex(t,'Normal enemy drop table'), cur2=((p.st.vals[si]||{})[0]||[]).filter(function(x){return x.some(function(c){return String(c||'').trim();});});
+        cur2.push(['Drop '+(cur2.length+1),o.pct+'%','About '+fmt(o.pity>0&&r.pityAverage?r.pityAverage:r.average)+' kills on average'+(o.pity>0?', guaranteed by kill '+Math.round(o.pity):'')]);
+        return putTable('Drops and Loot Rules','Normal enemy drop table',cur2);
+      }));
+      out.appendChild(reset);
+    };
+    grid.appendChild(nIn(o,'pct','Chance per kill (%)',function(){redo();}));
+    grid.appendChild(nIn(o,'kills','Kills to check',function(){redo();}));
+    grid.appendChild(nIn(o,'pity','Guaranteed after this many kills (0 for none)',function(){redo();}));
+  }
+  redo();
 }
 
 /* ================= ideas from Claude ================= */

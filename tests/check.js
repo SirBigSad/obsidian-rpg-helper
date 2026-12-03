@@ -3,7 +3,8 @@
    2. Every script in it parses.
    3. Every form still produces a well-formed Obsidian page.
    4. Pages read back from the vault come back unchanged.
-   5. Every form and essential question has guidance. */
+   5. Every form and essential question has guidance.
+   6. The number tools add up. */
 const fs=require('fs'),path=require('path');const R=path.join(__dirname,'..');
 const page=fs.readFileSync(path.join(R,'src/index.html'),'utf8');
 const app=fs.readFileSync(path.join(R,'rpg-wiki-builder.html'),'utf8');
@@ -58,5 +59,21 @@ for(const T of schema.types){
     ok(tip(S.title||T.name)||(names.length&&names.every(tip)),T.name+': no guidance for '+(S.title||T.name));
   });
 }
+// 6. The number tools add up.
+{const c=m.exports;
+ const x=c.xpCurve({cap:40,first:15,last:180,shape:1.6,base:100});
+ ok(x.rows.length===39&&x.rows[0].level===2&&x.rows[0].need===100&&x.rows[38].minutes===180,'experience curve: wrong ends');
+ ok(x.rows.every((r,i)=>i===0||r.total===x.rows[i-1].total+r.need),'experience curve: running total is off');
+ ok(x.worst<=25,'experience curve: the suggested numbers have a wall');
+ const b=c.bandTable({cap:40,size:10,hp1:100,hpGrow:6,hit1:12,hitGrow:6,normal:4,elite:8,share:10});
+ ok(b.length===4&&b.every(r=>r.enemyHp===r.hit*4&&r.eliteHp===r.hit*8),'bands: enemy health does not match the target rounds');
+ const f=c.fight({pHP:100,pHit:10,pAcc:100,eHP:40,eHit:10,eAcc:100});
+ ok(f.kill===4&&f.left===70&&f.wins,'fight: 4 rounds, 3 hits taken, 70% left expected');
+ ok(!c.fight({pHP:30,pHit:2,pAcc:50,eHP:100,eHit:10,eAcc:100}).wins,'fight: a hopeless fight should be lost');
+ ok(c.itemBudget(10,2,1.5,1)===30,'item budget: 10 x 2 x 1.5 x 1 should be 30');
+ const g=c.goldPlan([{band:'a',earn:100,must:150,opt:0},{band:'b',earn:500,must:100,opt:200}]);
+ ok(g[0].savings===-50&&/Short/.test(g[0].verdict)&&g[1].savings===150,'gold: savings do not carry');
+ const d=c.dropOdds(50,2,0); ok(d.chance===75&&d.half===1&&d.average===2,'drops: 50% twice should be 75%');
+ ok(c.dropOdds(5,20,40).pityAverage<c.dropOdds(5,20,0).average,'drops: a guarantee should lower the average');}
 if(fail){console.error(fail+' check(s) failed');process.exit(1)}
 console.log('all checks passed: '+schema.types.length+' forms');
