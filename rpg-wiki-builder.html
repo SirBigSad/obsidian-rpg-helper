@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPG Wiki Page Builder</title>
+<style>
+/* Obsidian's default dark look, one theme by choice. Layout idea: one small screen at a time, Back and Next at the bottom. */
+:root{
+  --bg:#1e1e1e; --panel:#262626; --field:#1a1a1a; --text:#dcddde; --muted:#9b9b9b; --line:#3a3a3a;
+  --accent:#8b6cef; --accent-soft:rgba(139,108,239,.14); --accent-ink:#ffffff; --done:#44cf6e; --warn:#e9973f;
+  --body:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.5}
+main{max-width:640px;margin:0 auto;padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.stack{display:flex;flex-direction:column;gap:14px}
+h1{font-size:1.45rem;font-weight:700;line-height:1.15;margin:0;text-wrap:balance}
+h2{font-size:1.15rem;font-weight:700;line-height:1.2;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 0;font-size:.95rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.callout{background:var(--accent-soft);border:0;border-left:3px solid var(--accent);border-radius:6px}
+.eyebrow{font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:0}
+.headrow{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.pill{font-size:.75rem;font-weight:600;border-radius:99px;padding:2px 10px;color:var(--muted);background:var(--field);white-space:nowrap;flex:none}
+.pill.ok{color:var(--done)}
+.pill.mid{color:var(--warn)}
+.meter{height:4px;border-radius:4px;background:var(--field);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--accent);border-radius:4px}
+label{display:block;font-size:.88rem;font-weight:600;margin:0}
+.labrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;min-height:28px}
+.hint{font-size:.86rem;color:var(--muted);margin:0}
+input[type=text],select,textarea{width:100%;font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:10px 11px;min-height:44px}
+textarea{resize:vertical;overflow:hidden;display:block}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
+button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.field{min-width:0}
+.checkline{display:flex;align-items:center;gap:10px;min-height:44px}
+.checkline input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.checkline label{font-weight:500}
+.dest{font-family:var(--mono);font-size:.8rem;color:var(--muted);overflow-wrap:anywhere;margin:0}
+details.sec{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+details.sec>summary{list-style:none;cursor:pointer;padding:12px 14px;display:flex;align-items:center;gap:10px;font-weight:600;min-height:48px}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::after{content:"›";color:var(--muted);font-size:1.3rem;line-height:1;transition:transform .15s}
+details.sec[open]>summary::after{transform:rotate(90deg)}
+@media (prefers-reduced-motion: reduce){details.sec>summary::after{transition:none}}
+.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.dot{width:9px;height:9px;border-radius:50%;border:2px solid var(--line);flex:none}
+.dot.on{background:var(--accent);border-color:var(--accent)}
+.secbody{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
+.trow{border:1px dashed var(--line);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.trow .legend{font-size:.8rem;font-weight:600;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+button{font:inherit;cursor:pointer;border-radius:6px;min-height:44px;padding:8px 14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-weight:600}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.ghost{border-style:dashed;color:var(--muted);font-weight:500}
+button.small{min-height:32px;padding:2px 10px;font-size:.8rem;font-weight:500}
+button.link{border:0;background:none;color:var(--accent);padding:0;min-height:44px;font-weight:600;align-self:flex-start}
+button.spark{border:0;background:none;color:var(--accent);padding:0 2px;min-height:28px;font-size:.82rem;font-weight:600}
+.ideas{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.ideas:empty{display:none}
+button.idea{text-align:left;font-weight:400;background:var(--accent-soft);border-color:transparent;line-height:1.4}
+.item{display:flex;align-items:center;gap:10px;justify-content:space-between;width:100%;text-align:left;font-weight:500;background:var(--field)}
+.typerow{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.typerow:first-child{border-top:0;padding-top:0}
+.typerow .top{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:36px;padding:4px 12px;font-weight:500;border-radius:99px;background:var(--accent-soft);border-color:transparent;color:var(--text)}
+.sublabel{font-size:.76rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:6px 0 0}
+.bar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);margin:6px -16px -24px;padding:10px 16px 14px;display:flex;flex-direction:column;gap:8px}
+.bar .btns{display:flex;gap:8px}
+.bar .btns button{flex:1 1 0}
+.bar .btns button.primary{flex:2 1 0}
+.toast{font-size:.9rem;margin:0;color:var(--done);font-weight:500}
+.toast.err{color:var(--warn)}
+pre{font-family:var(--mono);font-size:.78rem;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:12px;overflow-x:auto;white-space:pre;margin:0;max-height:55vh}
+.steps{margin:0;padding-left:20px;font-size:.92rem}
+.steps li{margin:3px 0}
+a{color:var(--accent)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<script id="app-shim">
+/* Phone-app helper. The page in index.html is the Claude artifact, unchanged. On Claude it gets
+   "Ideas", "Save .md" and copying from Claude itself. Inside the Android app this file supplies the
+   same three things, so the page looks and works the same:
+     - Ideas     -> asks Claude through the Anthropic API with your own key (kept on this phone only)
+     - Save .md  -> the phone's "save file" screen
+     - Copy page -> the phone's clipboard */
+(function(){
+  if(window.claude&&typeof window.claude.use==='function') return;   // running on Claude: nothing to add
+  var A=window.Android||null, KEY='rpgwiki-apikey', MODEL='claude-haiku-5-5';
+
+  if(A&&A.copyText){
+    try{
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:function(t){
+        try{A.copyText(String(t)); return Promise.resolve();}catch(e){return Promise.reject(e);}
+      }}});
+    }catch(e){}
+  }
+
+  function getKey(){try{return localStorage.getItem(KEY)||'';}catch(e){return '';}}
+  function setKey(k){try{k?localStorage.setItem(KEY,k):localStorage.removeItem(KEY);}catch(e){}}
+  function el(tag,css,text){var e=document.createElement(tag); if(css) e.style.cssText=css; if(text) e.textContent=text; return e;}
+  function askKey(){
+    return new Promise(function(resolve,reject){
+      var shade=el('div','position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50');
+      var box=el('div','background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px');
+      box.setAttribute('role','dialog'); box.setAttribute('aria-label','Turn on Ideas');
+      var h=el('h2','',"Turn on Ideas");
+      var p=el('p','margin:0;font-size:.9rem;color:var(--muted)',"Ideas come from Claude. In this app that needs your own Anthropic API key. Create one at console.anthropic.com (Settings, then API keys) and paste it here. It stays on this phone.");
+      var input=el('input',''); input.type='text'; input.id='apikey'; input.autocomplete='off'; input.placeholder='sk-ant-...'; input.setAttribute('aria-label','Anthropic API key');
+      var row=el('div','display:flex;gap:8px');
+      var no=el('button','flex:1','Not now'); no.type='button';
+      var yes=el('button','flex:2','Save key'); yes.type='button'; yes.className='primary';
+      function close(){document.body.removeChild(shade);}
+      no.addEventListener('click',function(){close(); reject({code:'cancelled',message:'No key entered.'});});
+      yes.addEventListener('click',function(){var k=input.value.trim(); if(!k){input.focus(); return;} setKey(k); close(); resolve(k);});
+      row.appendChild(no); row.appendChild(yes);
+      box.appendChild(h); box.appendChild(p); box.appendChild(input); box.appendChild(row);
+      shade.appendChild(box); document.body.appendChild(shade); input.focus();
+    });
+  }
+  function sample(input){
+    var messages=typeof input==='string'?[{role:'user',content:input}]:input;
+    var k=getKey();
+    return (k?Promise.resolve(k):askKey()).then(function(key){
+      return fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+        headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','content-type':'application/json'},
+        body:JSON.stringify({model:MODEL,max_tokens:400,messages:messages})});
+    }).then(function(r){
+      if(r.status===401||r.status===403){setKey(''); throw {code:'bad_key',message:'That key was not accepted.'};}
+      if(r.status===429) throw {code:'rate_limited',message:'Too many requests.'};
+      if(!r.ok) throw {code:'failed',message:'Request failed ('+r.status+').'};
+      return r.json();
+    }).then(function(j){
+      return {text:(j.content||[]).map(function(c){return c.text||'';}).join(''),truncated:j.stop_reason==='max_tokens'};
+    });
+  }
+  var downloads=(A&&A.saveFile)?{save:function(o){
+    return new Promise(function(resolve,reject){
+      window.__saveDone=function(ok){ok?resolve():reject(new Error('not saved'));};
+      A.saveFile(String(o.filename),'text/markdown',String(o.data));
+    });
+  }}:null;
+
+  window.claude={use:function(name){return Promise.resolve(name==='sample'?sample:name==='downloads'?downloads:null);}};
+})();
+</script>
+<main>
+  <div id="home" class="stack">
+    <header>
+      <h1>RPG Wiki Page Builder</h1>
+      <p class="sub">Your RPG World Wiki vault, one small step at a time.</p>
+    </header>
+    <div id="homebody" class="stack"></div>
+  </div>
+
+  <div id="edit" class="stack" hidden>
+    <button class="link" id="back" type="button">‹ All pages</button>
+    <div class="stack" style="gap:6px">
+      <div class="headrow"><h1 id="etitle"></h1><span class="pill" id="estate"></span></div>
+      <div class="headrow"><p class="hint" id="ewhere"></p></div>
+      <div class="meter" aria-hidden="true"><i id="emeter"></i></div>
+    </div>
+    <div id="form" class="stack"></div>
+    <div class="bar">
+      <p class="toast" id="toast" role="status" hidden></p>
+      <div class="btns">
+        <button id="prev" type="button">Back</button>
+        <button id="save" type="button" hidden>Save .md</button>
+        <button class="primary" id="next" type="button">Next</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<datalist id="names"></datalist>
+<script id="schema" type="application/json">{"types": [{"name": "Game Overview", "single": true, "group": "Foundations", "folder": "", "props": [], "sections": [{"title": "Working title", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "The fantasy", "hint": "I am a ... who ... in a world where ...", "depth": false, "parts": [{"t": "text"}]}, {"title": "The world's wound", "hint": "The problem too big for any army.", "depth": false, "parts": [{"t": "text"}]}, {"title": "Three things the player does most", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Pillars", "hint": "Up to five. Each must be able to say no to a tempting idea.", "depth": false, "parts": [{"t": "table", "cols": ["Pillar", "What it forbids"], "rows": [["1", ""], ["2", ""], ["3", ""], ["4", ""], ["5", ""]]}]}, {"title": "How it feels over time", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Hour", "The player feels", "What shows it"], "rows": [["1", "", ""], ["10", "", ""], ["40", "", ""], ["100", "", ""], ["150+", "", ""]]}]}, {"title": "Size", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Thing", "First playable version", "Full game"], "rows": [["Continents", "", ""], ["Zones", "", ""], ["Levels", "", ""], ["Classes", "", ""], ["Races", "", ""], ["Dungeons", "", ""], ["Raids", "", ""], ["Companions", "", ""]]}]}, {"title": "What this game will never do", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "World Overview", "single": true, "group": "Foundations", "folder": "1 World", "props": [], "sections": [{"title": "1. Origin", "hint": "Where the world came from, and who knows the true answer.", "depth": false, "parts": [{"t": "text"}]}, {"title": "2. Magic", "hint": "See [[Magic]].", "depth": false, "parts": [{"t": "text"}]}, {"title": "3. Gods", "hint": "Real, silent, dead, lying, or beside the point? What proves it in daily life?", "depth": false, "parts": [{"t": "text"}]}, {"title": "4. Death", "hint": "What happens, and how that belief shapes how people live, fight and bury.", "depth": false, "parts": [{"t": "text"}]}, {"title": "5. The golden age", "hint": "What it was, what ended it, what it left behind.", "depth": false, "parts": [{"t": "text"}]}, {"title": "6. The world's wound", "hint": "The problem too big for any army.", "depth": false, "parts": [{"t": "text"}]}, {"title": "7. Ordinary life", "hint": "What people fear, celebrate, eat and argue about.", "depth": false, "parts": [{"t": "text"}]}, {"title": "8. News", "hint": "How far and how fast it travels.", "depth": false, "parts": [{"t": "text"}]}, {"title": "9. The forbidden", "hint": "The magic, trade, marriage or knowledge that is banned.", "depth": false, "parts": [{"t": "text"}]}, {"title": "10. The unknown", "hint": "The mystery kept even from the in-game codex.", "depth": false, "parts": [{"t": "text"}]}, {"title": "World map", "hint": "Drop a sketch into `Meta/Attachments` and embed it here.", "depth": false, "parts": [{"t": "text"}]}], "note": "The deep truths. One sentence each. Stories break against these; they never bend for a story."}, {"name": "Magic", "single": true, "group": "Foundations", "folder": "1 World", "props": [], "sections": [{"title": null, "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Element", "Decision"], "rows": [["Source", ""], ["Cost", ""], ["Limits (what it can never do)", ""], ["Feel (how casting reads in prose)", ""], ["Place in society", ""]]}]}, {"title": "Exceptions", "hint": "Each must be rarer and more expensive than the rule it breaks.", "depth": false, "parts": [{"t": "table", "cols": ["Exception", "Why it is rare", "What it costs"], "rows": [["", "", ""]]}]}, {"title": "Who can use it, and who resents them", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Stats and Formulas", "single": true, "group": "Character", "folder": "5 Systems", "props": [], "sections": [{"title": "Attributes", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Stat", "Governs", "Who wants it", "How the game explains it to the player"], "rows": [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]]}]}, {"title": "Formulas", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Formula", "Definition"], "rows": [["Health", ""], ["Damage", ""], ["Mitigation", ""], ["Chance to hit (and its floor)", ""], ["Healing", ""], ["Resource gain", ""]]}]}, {"title": "Numbers by level band", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Band", "Player health", "Enemy health", "Player hit", "Enemy hit as share of player health", "Rounds to kill a normal enemy", "Rounds to kill an elite"], "rows": [["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""]]}]}, {"title": "Fight length targets", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Fight", "Target length"], "rows": [["Normal enemy", ""], ["Elite", ""], ["Dungeon boss", ""], ["Raid boss", ""]]}]}, {"title": "Change log", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Date", "What changed", "Why"], "rows": [["", "", ""]]}]}], "note": "Lock these early. Change them once, everywhere, and log it at the bottom."}, {"name": "Levelling and Experience", "single": true, "group": "Character", "folder": "5 Systems", "props": [], "sections": [{"title": "Shape", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Level cap", "Experience formula", "Hours to cap"]}]}, {"title": "Experience by level", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Level", "Needed", "Running total"], "rows": [["", "", ""]]}]}, {"title": "What pays", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Source", "Share of a level"], "rows": [["Main quest", ""], ["Side quest", ""], ["Hidden quest", ""], ["Repeatable", ""], ["Normal enemy", ""], ["Elite", ""], ["Boss", ""], ["Discovery", ""], ["Rested bonus", ""]]}]}, {"title": "What every level grants", "hint": "No level should give nothing.", "depth": false, "parts": [{"t": "text"}]}, {"title": "How far behind a main-story-only player falls", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Character Creation", "single": true, "group": "Character", "folder": "5 Systems", "props": [], "sections": [{"title": "Steps in order", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Backgrounds", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "The keepsake", "hint": "What it is and where it pays off later.", "depth": false, "parts": [{"t": "text"}]}, {"title": "What the creation screen tells the player", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Talents and Specs", "single": true, "group": "Character", "folder": "5 Systems", "props": [], "sections": [{"title": "Rules", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Specs per class", "Talent rows and levels", "Choices per row", "Cost to respec"]}]}, {"title": "What makes a spec a different way to play", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "What makes a talent row a real choice", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Combat Rules", "single": true, "group": "Combat", "folder": "5 Systems", "props": [], "sections": [{"title": "The state line", "hint": "The fixed status sentence shown every round. Exact order of fields.", "depth": false, "parts": [{"t": "text"}]}, {"title": "Choices each round", "hint": "Which options are always present, and how locked ones are explained.", "depth": false, "parts": [{"t": "text"}]}, {"title": "How a result is written", "hint": "Verb, number, consequence.", "depth": false, "parts": [{"t": "text"}]}, {"title": "How enemies reveal themselves", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Range and position", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Wind-ups and interrupts", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Companion orders", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Fleeing", "hint": "When it is possible and what it costs.", "depth": false, "parts": [{"t": "text"}]}, {"title": "Skipping trivial fights", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Hit verbs", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Kind of hit", "Verbs"], "rows": [["", ""], ["", ""], ["", ""], ["", ""], ["", ""]]}]}]}, {"name": "Status Effects", "single": true, "group": "Combat", "folder": "5 Systems", "props": [], "sections": [{"title": null, "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Status", "Exact effect", "How it reads in prose", "Cure", "Who inflicts it"], "rows": [["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""]]}]}], "note": "Keep the whole list to six to eight."}, {"name": "Creature and Boss Rules", "single": true, "group": "Combat", "folder": "5 Systems", "props": [], "sections": [{"title": "Creature families", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Family", "The rule all members share", "Resistances", "What they drop"], "rows": [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]]}]}, {"title": "Variants", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Variant", "What it must change", "Extra reward"], "rows": [["Elite", "", ""], ["Rare", "", ""], ["Named", "", ""]]}]}, {"title": "Per zone", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Natives", "Travellers", "Rumoured"]}]}, {"title": "How a creature type grows across tiers", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "The boss standard", "hint": "What every boss page must have before it counts.", "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Death and Difficulty", "single": true, "group": "Combat", "folder": "5 Systems", "props": [], "sections": [{"title": "What death costs", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Where the player wakes, and who found them", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Difficulty settings", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Setting", "Changes", "Never changes"], "rows": [["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""]]}]}, {"title": "When difficulty can be changed", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Optional vows and their titles", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Rarity and Item Budgets", "single": true, "group": "Loot", "folder": "5 Systems", "props": [], "sections": [{"title": "Rarity ladder", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Tier", "Name and colour word", "Promise", "Comes from", "Share of drops", "Multiplier"], "rows": [["", "", "", "", "", ""], ["", "", "", "", "", ""], ["", "", "", "", "", ""], ["", "", "", "", "", ""], ["", "", "", "", "", ""], ["", "", "", "", "", ""]]}]}, {"title": "Budget formula", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Slot weights", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Slot", "Weight"], "rows": [["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""]]}]}, {"title": "Growth by band", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Band", "Budget range", "Size of an upgrade"], "rows": [["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""]]}]}, {"title": "Coverage", "hint": "Every slot, every class, every band. One grid per band.", "depth": false, "parts": [{"t": "table", "cols": ["Slot", "Class", "Class", "Class", "Class"], "rows": [["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""]]}]}, {"title": "Chase item per band", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Band", "Item", "Home zone"], "rows": [["", "", ""]]}]}]}, {"name": "Drops and Loot Rules", "single": true, "group": "Loot", "folder": "5 Systems", "props": [], "sections": [{"title": "Normal enemy drop table", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Roll", "Chance", "Notes"], "rows": [["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""]]}]}, {"title": "Fairness rules", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Rule", "How it works"], "rows": [["Quest items never left to luck", ""], ["Protection against long bad streaks", ""], ["Bonus on first kill of a new creature", ""], ["Named gear from fixed sources", ""], ["Duplicates", ""]]}]}, {"title": "Binding", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Salvage", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How item names are built", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Flavour text standard", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Gold and Prices", "single": true, "group": "Economy", "folder": "5 Systems", "props": [], "sections": [{"title": "By level band", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Band", "Earned in normal play", "Must-buys", "Big optional purchase", "Savings at the end"], "rows": [["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""]]}]}, {"title": "Where gold comes from", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Source", "Share"], "rows": [["", ""], ["", ""], ["", ""], ["", ""]]}]}, {"title": "Where gold goes", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Cost", "Kind (must-buy / optional / status)", "Band"], "rows": [["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""]]}]}, {"title": "Prices that never change", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Thing", "Price"], "rows": [["", ""]]}]}, {"title": "Repair costs", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Currencies", "single": true, "group": "Economy", "folder": "5 Systems", "props": [], "sections": [{"title": null, "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Currency", "Belongs to", "Earned by", "Spent at", "Its story"], "rows": [["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "", "", ""]]}]}], "note": "Five to seven at most."}, {"name": "Crafting", "single": true, "group": "Economy", "folder": "5 Systems", "props": [], "sections": [{"title": "Rules", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["How deep crafting goes", "Quality grades", "Experimentation", "How crafted gear compares to quest rewards"]}]}, {"title": "Where recipes come from", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Professions", "hint": "One page each in [[Professions]].", "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Reputation", "single": true, "group": "World systems", "folder": "5 Systems", "props": [], "sections": [{"title": "How standing is earned", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How standing is spent", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Rank ladder shared by all factions", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How standing with one faction moves another", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Becoming an enemy, and the road back", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Companion System", "single": true, "group": "World systems", "folder": "5 Systems", "props": [], "sections": [{"title": "Rules", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Party size in dungeons", "Party size in raids", "How orders work", "When a companion goes down"]}]}, {"title": "How trust is earned and spent", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How companions disagree with the player", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Camp and inn conversations", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Travel", "single": true, "group": "World systems", "folder": "5 Systems", "props": [], "sections": [{"title": null, "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Way of travelling", "Cost", "What it is for", "When it unlocks"], "rows": [["On foot", "", "", ""], ["Roads and riding", "", "", ""], ["Caravans, ferries, flight", "", "", ""], ["Portals", "", "", ""], ["Return home", "", "", ""]]}]}, {"title": "First arrival in a new place", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Mount rules", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Time and Weather", "single": true, "group": "World systems", "folder": "5 Systems", "props": [], "sections": [{"title": "How time passes", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "What time changes", "hint": "People, creatures, gathering.", "depth": false, "parts": [{"t": "text"}]}, {"title": "Seasons", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Weather states", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["State", "What it changes", "How it reads"], "rows": [["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""]]}]}, {"title": "Calendar", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Date", "Festival", "Where"], "rows": [["", "", ""]]}]}]}, {"name": "Rumours and Inns", "single": true, "group": "World systems", "folder": "5 Systems", "props": [], "sections": [{"title": "True, dangerous and false mix", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How a false rumour gets caught and corrected", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How rumours rotate", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "What resting at an inn does", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Day, night, and before-and-after states for characters", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Quest Rules", "single": true, "group": "World systems", "folder": "5 Systems", "props": [], "sections": [{"title": "Quest styles", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Style", "Shape", "My twist"], "rows": [["Kill", "", ""], ["Gather or deliver", "", ""], ["Escort", "", ""], ["Investigate", "", ""], ["Persuade", "", ""], ["Explore", "", ""], ["Craft", "", ""], ["Defend", "", ""], ["Judge", "", ""]]}]}, {"title": "What every quest must have", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Story layers", "hint": "Saga, campaign, zone story, chain, quest.", "depth": false, "parts": [{"t": "text"}]}, {"title": "How choices are remembered", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Dungeon and Raid Rules", "single": true, "group": "World systems", "folder": "5 Systems", "props": [], "sections": [{"title": "Dungeons", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Length", "Bosses", "Party"]}]}, {"title": "Raids", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Length", "Bosses", "Party", "Saving"]}]}, {"title": "Room purposes and their order", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How boss mechanics are taught before they can kill", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "What failure looks like", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How a cleared place changes", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Housing and Collections", "single": true, "group": "Long game", "folder": "5 Systems", "props": [], "sections": [{"title": "Homes and how they are earned", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "What a home does", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Trophies", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Collections", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Collection", "Curator", "Displayed where", "Completion reward"], "rows": [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]]}]}]}, {"name": "Achievements and Titles", "single": true, "group": "Long game", "folder": "5 Systems", "props": [], "sections": [{"title": "Families", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Family", "Celebrates", "Reward"], "rows": [["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""]]}]}, {"title": "Titles and how they show in the world", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Endgame and Replay", "single": true, "group": "Long game", "folder": "5 Systems", "props": [], "sections": [{"title": "Mastery", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Collection", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Expression", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How the world keeps changing after the saga", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Second characters", "hint": "What is shared, what is not, what they see differently.", "depth": false, "parts": [{"t": "text"}]}, {"title": "New game plus", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Voice and Style", "single": true, "group": "Presentation", "folder": "5 Systems", "props": [], "sections": [{"title": "Narrator", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Tense and person", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Text", "Tense", "Person"], "rows": [["Rooms", "", ""], ["Combat", "", ""], ["Dialogue", "", ""], ["Codex", "", ""]]}]}, {"title": "Length", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Text", "Words"], "rows": [["Room, first visit", ""], ["Room, return visit", ""], ["Combat beat", ""], ["Boss entrance", ""], ["Zone arrival", ""]]}]}, {"title": "Words this world loves", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Words this world bans", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Where humour lives, and where it never does", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How a room is described", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "How dialogue works", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Interface", "single": true, "group": "Presentation", "folder": "5 Systems", "props": [], "sections": [{"title": "How the player gives commands", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Screen", "hint": null, "depth": false, "parts": [{"t": "table", "cols": ["Panel", "Always shows"], "rows": [["Status strip", ""], ["Scene", ""], ["Actions", ""], ["Journal", ""], ["Character sheet", ""], ["Codex", ""], ["Map", ""], ["Session recap", ""]]}]}, {"title": "Help for a stuck player", "hint": null, "depth": false, "parts": [{"t": "text"}]}, {"title": "Accessibility options", "hint": null, "depth": false, "parts": [{"t": "text"}]}]}, {"name": "Continent", "group": "World", "folder": "1 World/Continents", "props": [{"key": "level_min", "kind": "number"}, {"key": "level_max", "kind": "number"}, {"key": "capital", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["In one sentence (climate, power, wound)", "Capital", "The wound"]}]}, {"title": "Geography and climate", "hint": "Coasts, mountains, rivers. Where is safe, where is not.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Who holds power here", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "The capital", "hint": "And how it feels different at night.", "depth": true, "parts": [{"t": "text"}]}, {"title": "The wilderness feared by reputation", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "The wonder", "hint": "The sight players describe to a friend.", "depth": true, "parts": [{"t": "text"}]}, {"title": "The secret the main story never needs", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Zones", "hint": "Link them from lowest level to highest.", "depth": true, "parts": [{"t": "text"}]}, {"title": "The campaign played here", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Getting here and getting around", "hint": "What is instant, what costs a scene, what costs a chapter.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Faction", "group": "World", "folder": "1 World/Factions", "props": [{"key": "home_ground", "kind": "text"}, {"key": "rival", "kind": "link"}, {"key": "ally", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Creed in one sentence", "What they control", "What they will eventually ask of the player"]}]}, {"title": "Name, symbol, colours", "hint": "Recognisable in one line of prose.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Daily life", "hint": "What members do all day that the player can join in miniature.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Ranks", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Rank", "Name", "Unlocks", "Change in greetings and prices"], "rows": [["1", "", "", ""], ["2", "", "", ""], ["3", "", "", ""], ["4", "", "", ""], ["5", "", "", ""]]}]}, {"title": "How standing is earned", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "How standing is spent", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Friends, rivals, the unforgivable", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Where the player must choose between this faction and another", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Reward identity", "hint": "The mount, recipe, title or door only they open.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Hostility", "hint": "How it happens, what it costs, the road back.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Their version of history", "hint": "And where it is wrong.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Historical Event", "group": "World", "folder": "1 World/History", "props": [{"key": "era", "kind": "text"}, {"key": "when", "kind": "text"}, {"key": "place", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What happened, in one sentence", "The scar it left that the player can visit"]}]}, {"title": "What the songs say", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "What the chronicles say", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "What is true", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Who still argues about it", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Quests that live in the gap between the versions", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Landmark", "group": "World", "folder": "1 World/Landmarks", "props": [{"key": "zone", "kind": "link"}, {"key": "landmark_type", "kind": "text"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["In one sentence", "Why a player goes here"]}]}, {"title": "First-visit description", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Return-visit short form", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "The detail that does not belong", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "History you can see", "hint": "Damage, repair, reuse.", "depth": true, "parts": [{"t": "text"}]}, {"title": "What can be done here", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Secrets", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Lore Entry", "group": "World", "folder": "1 World/Lore", "props": [{"key": "lore_type", "kind": "text", "options": ["book", "letter", "inscription", "song", "codex", "rumour"]}, {"key": "found_in", "kind": "link"}, {"key": "zone", "kind": "link"}, {"key": "collection", "kind": "text"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What it is", "What it reveals"]}]}, {"title": "How the player finds it", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Which version of history it tells", "hint": "Song, chronicle, or truth.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Text", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "lore_type: book / letter / inscription / song / codex / rumour"}, {"name": "Race", "group": "World", "folder": "1 World/Races", "props": [{"key": "playable", "kind": "check"}, {"key": "homeland", "kind": "link"}, {"key": "starting_zone", "kind": "link"}, {"key": "naming_kit", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Fantasy in five words", "Homeland", "The argument inside the culture"]}]}, {"title": "How others misjudge them", "hint": "The stereotype the game will complicate.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Body in prose", "hint": "Height, senses, ageing, tells. What changes in descriptions.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Daily life", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Diet", "Dwelling", "Death custom", "The thing they make better than anyone", "A custom the player can witness"]}]}, {"title": "Language flavour", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Signature words", "Greeting", "Curse", "Proverb"]}]}, {"title": "If playable", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Starting experience", "Active trait", "Passive trait", "Profession or resistance flavour"]}]}, {"title": "Named figures", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Hero", "Villain"]}]}, {"title": "How each faction treats them", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Settlement", "group": "World", "folder": "1 World/Settlements", "props": [{"key": "zone", "kind": "link"}, {"key": "tier", "kind": "text", "options": ["camp", "village", "town", "capital"]}, {"key": "faction", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["In one sentence", "The detail repeated on every visit", "The problem money cannot solve"]}]}, {"title": "How it feels", "hint": "By day and by night.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Who and what is here", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Service or feature", "Character", "Notes"], "rows": [["", "", ""]]}]}, {"title": "The inn", "hint": "Rest, letters, companion talk, a preview of tomorrow.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Local story", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Citizens with no job but living here", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "The character players will quote", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Districts", "hint": "Capitals only.", "depth": true, "parts": [{"t": "text"}]}, {"title": "How it changes after big story beats", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "tier: camp / village / town / capital"}, {"name": "Zone", "group": "World", "folder": "1 World/Zones", "props": [{"key": "continent", "kind": "link"}, {"key": "level_min", "kind": "number"}, {"key": "level_max", "kind": "number"}, {"key": "hours", "kind": "number"}, {"key": "dungeon", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Name and epithet", "What it feels like to be here at dusk", "Central conflict", "The one new thing it teaches"]}]}, {"title": "Position", "hint": "Neighbours, the roads between, how the player first hears of this place.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Palette", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["3 colours", "2 smells", "2 sounds", "1 taste"]}]}, {"title": "Central conflict", "hint": "Who wants what, and why both sides have a point.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Story arc", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Hook", "Beat 1", "Beat 2", "Beat 3", "Climax", "Aftermath that stays visible"]}]}, {"title": "Signature place", "hint": "Link a Landmark.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Signature creature", "hint": "And why it belongs here.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Settlements", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Dungeon or lair", "hint": "Link it, or say what replaces it.", "depth": true, "parts": [{"t": "text"}]}, {"title": "People", "hint": "Quest givers, vendors, trainers, and a few who are just living here.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Creatures", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Natives", "Travellers", "The rumoured one"]}]}, {"title": "Quest budget", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Main", "Side", "Hidden", "Repeatable"], "rows": [["", "", "", ""]]}]}, {"title": "Reward identity", "hint": "The gear, title, mount or recipe this zone is the place to earn.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Why come back at max level", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "The rule this zone breaks on purpose", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Locations", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Location", "Type (safe / wild / dungeon)", "Rooms"], "rows": [["", "", ""]]}]}, {"title": "Arrival paragraph", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Weather", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["State", "What it changes"], "rows": [["", ""]]}]}, {"title": "Rumours heard here", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Rumour", "True / dangerous / false", "Points at"], "rows": [["", "", ""]]}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Creature", "group": "People and Creatures", "folder": "2 People and Creatures/Bestiary", "props": [{"key": "family", "kind": "text"}, {"key": "zone", "kind": "link"}, {"key": "level_min", "kind": "number"}, {"key": "level_max", "kind": "number"}, {"key": "rank", "kind": "text", "options": ["normal", "elite", "rare", "named"]}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What it is", "What it is doing when the player arrives", "Its exploitable habit"]}]}, {"title": "Senses", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Look", "Sound", "Smell"]}]}, {"title": "Habitat and diet", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Numbers", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Health", "Hit size", "Defences"]}]}, {"title": "Pattern", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Opening move", "Rotation", "When it flees or enrages"]}]}, {"title": "The tell", "hint": "The exact words shown before its big move. Same words every time.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Drops", "hint": "And why it carries that.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Ways past it without fighting", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Variants", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Variant", "What the player must do differently", "Drops"], "rows": [["", "", ""]]}]}, {"title": "Lines", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Death line", "First-kill codex line"]}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "rank: normal / elite / rare / named"}, {"name": "Boss", "group": "People and Creatures", "folder": "2 People and Creatures/Bosses", "props": [{"key": "found_in", "kind": "link"}, {"key": "family", "kind": "text"}, {"key": "level", "kind": "number"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Who they are when no one is fighting them", "What the fight tests", "Named drop"]}]}, {"title": "Entrance paragraph", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Phases", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Phase", "Health", "Mechanic", "Tell (fixed words)", "Where the player learned it safely"], "rows": [["1", "", "", "", ""], ["2", "", "", "", ""], ["3", "", "", "", ""]]}]}, {"title": "The turn in the final phase", "hint": "More than bigger numbers.", "depth": true, "parts": [{"t": "text"}]}, {"title": "What it does to companions", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "How it speaks to this player's past", "hint": "Class, faction, earlier choices.", "depth": true, "parts": [{"t": "text"}]}, {"title": "If the player loses", "hint": "The scene, and how the boss adapts.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Death paragraph", "hint": "Is there a way to spare them?", "depth": true, "parts": [{"t": "text"}]}, {"title": "Drops", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Targets", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Fight length", "Attempts on a first visit"]}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Character", "group": "People and Creatures", "folder": "2 People and Creatures/Characters", "props": [{"key": "race", "kind": "link"}, {"key": "faction", "kind": "link"}, {"key": "zone", "kind": "link"}, {"key": "role", "kind": "text", "options": ["quest giver", "vendor", "trainer", "villain", "citizen"]}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Who they are in one sentence", "Want", "Wound, secret, or joke"]}]}, {"title": "Where they are found", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Look", "hint": "One detail a reader can hold.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Voice", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Sentence shape", "Vocabulary", "Never says", "Tells the truth by", "Anger sounds like"]}]}, {"title": "Lines", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Greeting", "Greeting after their zone's big choice", "Passing remark"]}]}, {"title": "What they sell, teach, or know", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Relationships", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Warm tie", "Cold tie"]}]}, {"title": "Day and night", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "How they change after big story beats", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "role: quest giver / vendor / trainer / villain / citizen"}, {"name": "Companion", "group": "People and Creatures", "folder": "2 People and Creatures/Companions", "props": [{"key": "race", "kind": "link"}, {"key": "class", "kind": "link"}, {"key": "role", "kind": "text"}, {"key": "faction", "kind": "link"}, {"key": "met_in", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Who they are in one image and one sentence", "Want", "Wound"]}]}, {"title": "How the player meets them", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Voice", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Sentence shape", "Vocabulary", "Never says", "Humour", "Silence"]}]}, {"title": "In a fight", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["How they fight", "What they refuse to do", "What they do unprompted", "When told to focus", "When told to protect", "When told to hold", "When told to unleash"]}]}, {"title": "Trust", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Stage", "Scene that marks it", "What it unlocks"], "rows": [["1", "", ""], ["2", "", ""], ["3", "", ""], ["4", "", ""]]}]}, {"title": "Personal questline", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Beat", "Zone", "What happens"], "rows": [["", "", ""]]}, {"t": "fields", "names": ["Endings"]}]}, {"title": "Opinions", "hint": "What they argue about, and with which companion.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Camp life", "hint": "Campfire talks, reactions to story beats.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Romance", "hint": "Available, unavailable, or not that kind of story.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Leaving", "hint": "Can they leave, die, be dismissed, return?", "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Campaign", "group": "Adventures", "folder": "3 Adventures/Campaigns", "props": [{"key": "continent", "kind": "link"}, {"key": "level_min", "kind": "number"}, {"key": "level_max", "kind": "number"}, {"key": "finale", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["The local power struggle", "What it reveals about the world's wound", "How the map changes at the end"]}]}, {"title": "The villain here", "hint": "Met three times: rumour, encounter survived, reckoning.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Zone stories in order", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "World changes along the way", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "What victory costs", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Mysteries raised and answered", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Dungeon", "group": "Adventures", "folder": "3 Adventures/Dungeons", "props": [{"key": "zone", "kind": "link"}, {"key": "level_min", "kind": "number"}, {"key": "level_max", "kind": "number"}, {"key": "minutes", "kind": "number"}, {"key": "final_boss", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Fantasy in one sentence", "Why no army has solved this place", "The drop players farm by name"]}]}, {"title": "Entrance paragraph", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Rooms", "hint": "Purpose: threshold / lesson / story / test / rest / exam / aftermath", "depth": true, "parts": [{"t": "table", "cols": ["#", "Room", "Purpose", "What is in it", "Way onward"], "rows": [["1", "", "", "", ""]]}]}, {"title": "Bosses", "hint": "Link them. Mark the optional one and what opens it.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Ordinary fights that teach a boss mechanic", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Fight", "What it teaches"], "rows": [["", ""]]}]}, {"title": "The room with no combat", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "The rest room and the companion moment", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Drops", "hint": "And how farming has a visible end.", "depth": true, "parts": [{"t": "text"}]}, {"title": "How the place changes after victory", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Quest Chain", "group": "Adventures", "folder": "3 Adventures/Quest Chains", "props": [{"key": "zone", "kind": "link"}, {"key": "campaign", "kind": "link"}, {"key": "quest_count", "kind": "number"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What the chain is about", "The relationship that deepens", "The twist"]}]}, {"title": "Quests in order", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["#", "Quest", "Style", "What happens", "How the world remembers it"], "rows": [["1", "", "", "", ""]]}]}, {"title": "What it teaches the player", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "How the next chain or zone is planted", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "The farewell", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Quest", "group": "Adventures", "folder": "3 Adventures/Quests", "props": [{"key": "zone", "kind": "link"}, {"key": "quest_type", "kind": "text", "options": ["main", "side", "hidden", "repeatable"]}, {"key": "style", "kind": "text", "options": ["kill", "gather", "escort", "investigate", "persuade", "explore", "craft", "defend", "judge"]}, {"key": "level", "kind": "number"}, {"key": "giver", "kind": "link"}, {"key": "chain", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What the player thinks they are doing", "What is really happening", "How the world remembers it"]}]}, {"title": "The giver's hook", "hint": "One line only this character would say.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Why the giver cannot do it themselves", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Objectives", "hint": null, "depth": true, "parts": [{"t": "list"}]}, {"title": "The choice", "hint": "Or the choice of method. Or none.", "depth": true, "parts": [{"t": "text"}]}, {"title": "The surprise not in the quest text", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Turn-in", "hint": "How it reacts to the way the quest was done.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Rewards", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Experience", "Gold", "Item", "Reputation"]}]}, {"title": "If the player walks away halfway", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Text", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "quest_type: main / side / hidden / repeatable · style: kill / gather / escort / investigate / persuade / explore / craft / defend / judge"}, {"name": "Raid", "group": "Adventures", "folder": "3 Adventures/Raids", "props": [{"key": "campaign", "kind": "link"}, {"key": "zone", "kind": "link"}, {"key": "level", "kind": "number"}, {"key": "hours", "kind": "number"}, {"key": "final_boss", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Fantasy in one sentence", "How the campaign earns entry", "What its ending changes"]}]}, {"title": "The war-room scene", "hint": "Provisions, companion assignments, intelligence to buy.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Wings and rooms", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Wing", "Room", "Purpose", "What is in it", "Save point"], "rows": [["", "", "", "", ""]]}]}, {"title": "Bosses and how each changes the next", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Boss", "Outcome that changes the next fight"], "rows": [["", ""]]}]}, {"title": "The court", "hint": "Who these bosses are to each other.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Drops", "hint": "The armour set and the legendary piece.", "depth": true, "parts": [{"t": "text"}]}, {"title": "The finale", "hint": "A choice with a fight in it.", "depth": true, "parts": [{"t": "text"}]}, {"title": "How the zone is rewritten afterwards", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Hard-mode retelling", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "World Event", "group": "Adventures", "folder": "3 Adventures/World Events", "props": [{"key": "continent", "kind": "link"}, {"key": "event_type", "kind": "text", "options": ["festival", "rotating event", "one-time"]}, {"key": "when", "kind": "text"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What happens", "The rumour that announces it", "What it rewards"]}]}, {"title": "Where", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "How it plays", "hint": "Stages from start to finish.", "depth": true, "parts": [{"t": "text"}]}, {"title": "What changes in the world while it runs", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "What is different the next time it comes round", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "event_type: festival / rotating event / one-time"}, {"name": "Accessory", "group": "Items", "folder": "4 Items/Accessories", "props": [{"key": "slot", "kind": "text"}, {"key": "rarity", "kind": "text"}, {"key": "level", "kind": "number"}, {"key": "source", "kind": "text"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What it is", "The effect or rule it adds", "Where it is earned"]}]}, {"title": "Numbers", "hint": "Rules in [[Rarity and Item Budgets]].", "depth": true, "parts": [{"t": "fields", "names": ["Power budget (show the maths)", "Stats bought with it"]}]}, {"title": "Effect in exact terms", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Flavour line", "hint": "One image or one quote.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Where it comes from", "hint": "A fixed source, or a table and a rate.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Prose", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["On pickup", "On equip", "What others say about it"]}]}, {"title": "History", "hint": "Who made it, who carried it.", "depth": true, "parts": [{"t": "text"}]}, {"title": "What replaces it later", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Armour Piece", "group": "Items", "folder": "4 Items/Armour", "props": [{"key": "slot", "kind": "text"}, {"key": "armour_type", "kind": "text"}, {"key": "rarity", "kind": "text"}, {"key": "level", "kind": "number"}, {"key": "source", "kind": "text"}, {"key": "set", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What it is", "Who wants it", "Where it is earned"]}]}, {"title": "Numbers", "hint": "Rules in [[Rarity and Item Budgets]].", "depth": true, "parts": [{"t": "fields", "names": ["Power budget (show the maths)", "Stats bought with it"]}]}, {"title": "How it reads on the character", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Special effect", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Flavour line", "hint": "One image or one quote.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Where it comes from", "hint": "A fixed source, or a table and a rate.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Prose", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["On pickup", "On equip", "What others say about it"]}]}, {"title": "History", "hint": "Who made it, who carried it.", "depth": true, "parts": [{"t": "text"}]}, {"title": "What replaces it later", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Consumable or Material", "group": "Items", "folder": "4 Items/Consumables and Materials", "props": [{"key": "item_type", "kind": "text", "options": ["food", "potion", "oil", "scroll", "material", "reagent", "quest item"]}, {"key": "rarity", "kind": "text"}, {"key": "source", "kind": "text"}, {"key": "used_in", "kind": "text"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What it is", "What it does or what it makes", "Where it comes from"]}]}, {"title": "Effect in exact terms", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Sources", "hint": "At least three for any material.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Recipes that use it", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Price", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Flavour line", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "item_type: food / potion / oil / scroll / material / reagent / quest item"}, {"name": "Mount or Pet", "group": "Items", "folder": "4 Items/Mounts and Pets", "props": [{"key": "creature_type", "kind": "text", "options": ["mount", "pet"]}, {"key": "source", "kind": "text"}, {"key": "zone", "kind": "link"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What it is", "Temperament", "How it is earned"]}]}, {"title": "How it moves, in sentences", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Care", "hint": "Feed, rest, fears.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Terrain it loves and terrain it refuses", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "One observed behaviour", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "creature_type: mount / pet"}, {"name": "Item Set", "group": "Items", "folder": "4 Items/Sets", "props": [{"key": "level_band", "kind": "text"}, {"key": "used_by", "kind": "text"}, {"key": "source", "kind": "text"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Fantasy in one sentence", "Who it is for", "Where it is earned"]}]}, {"title": "Pieces", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Piece", "Slot", "Dropped by"], "rows": [["", "", ""]]}]}, {"title": "Bonuses", "hint": "Change what the player does, not only a number.", "depth": true, "parts": [{"t": "fields", "names": ["2 pieces", "4 pieces"]}]}, {"title": "The story the set tells", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Weapon", "group": "Items", "folder": "4 Items/Weapons", "props": [{"key": "weapon_type", "kind": "text"}, {"key": "rarity", "kind": "text"}, {"key": "level", "kind": "number"}, {"key": "source", "kind": "text"}, {"key": "used_by", "kind": "text"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What it is", "Who wants it", "Where it is earned"]}]}, {"title": "Numbers", "hint": "Rules in [[Rarity and Item Budgets]].", "depth": true, "parts": [{"t": "fields", "names": ["Power budget (show the maths)", "Stats bought with it"]}]}, {"title": "In a fight", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Damage", "Speed or range", "Hit verbs"]}]}, {"title": "Special effect", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Flavour line", "hint": "One image or one quote.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Where it comes from", "hint": "A fixed source, or a table and a rate.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Prose", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["On pickup", "On equip", "What others say about it"]}]}, {"title": "History", "hint": "Who made it, who carried it.", "depth": true, "parts": [{"t": "text"}]}, {"title": "What replaces it later", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Ability", "group": "Systems", "folder": "5 Systems/Abilities", "props": [{"key": "class", "kind": "link"}, {"key": "spec", "kind": "text"}, {"key": "level", "kind": "number"}, {"key": "ability_type", "kind": "text", "options": ["active", "passive", "capstone"]}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["What it does in one sentence", "Cost", "Effect in exact terms"]}]}, {"title": "How it is learned", "hint": "Level, trainer, quest or discovery.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Cooldown and how it scales", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Prose", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Hit", "Hit (full, first use each fight)", "Miss", "Critical"]}]}, {"title": "Its sound in words", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "What enemies do about it, and what it can never solve", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "ability_type: active / passive / capstone"}, {"name": "Class", "group": "Systems", "folder": "5 Systems/Classes", "props": [{"key": "resource", "kind": "text"}, {"key": "armour", "kind": "text"}, {"key": "beginner_friendly", "kind": "check"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Fantasy in one line", "Core verbs", "Resource", "Weakness by design"]}]}, {"title": "Resource", "hint": "How it is built and spent.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Look, armour and weapons", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Who this class is not", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Where the weakness gets tested", "hint": "The zone, weather or enemy that hates this class.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Gift outside combat", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Signature moment", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Abilities by level band", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Levels", "Abilities gained", "What changes about play"], "rows": [["", "", ""]]}, {"t": "fields", "names": ["Capstone"]}]}, {"title": "Specs", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Spec", "Promise", "Signature ability", "Where it is the wrong pick"], "rows": [["", "", "", ""]]}]}, {"title": "Talent rows", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Level", "Choice A", "Choice B", "Choice C"], "rows": [["", "", "", ""]]}]}, {"title": "How it plays", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Early", "Mid", "At cap"]}]}, {"title": "Gear", "hint": null, "depth": true, "parts": [{"t": "fields", "names": ["Stat priority in one sentence", "Chase items by band"]}]}, {"title": "Can it handle", "hint": null, "depth": true, "parts": [{"t": "check", "items": ["One tough target", "A group", "A sudden danger spike", "An escape", "A long fight"]}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Naming Kit", "group": "Systems", "folder": "5 Systems/Naming Kits", "props": [{"key": "culture", "kind": "text"}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["The sound rule", "Place-name pattern", "Person-name pattern"]}]}, {"title": "Place-name pieces", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "First names", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Surnames", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Nicknames and titles", "hint": "How they are earned.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Item-name pieces", "hint": "Makers, materials, of-phrases.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}, {"name": "Profession", "group": "Systems", "folder": "5 Systems/Professions", "props": [{"key": "profession_type", "kind": "text", "options": ["gathering", "crafting", "secondary"]}], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["Fantasy in one sentence", "What it makes or gathers", "Its best creation"]}]}, {"title": "Where its materials are", "hint": "Zones, rare spots and what happens at them.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Skill tiers", "hint": null, "depth": true, "parts": [{"t": "table", "cols": ["Tier", "Level band", "Unlocks"], "rows": [["", "", ""]]}]}, {"title": "Where recipes come from", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Mastery quests", "hint": "Proven out in the world.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Quests that can be solved with it", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}], "optionsHint": "profession_type: gathering / crafting / secondary"}, {"name": "Blank Page", "group": "Other", "folder": "", "props": [], "sections": [{"title": "At a glance", "hint": null, "depth": false, "parts": [{"t": "fields", "names": ["In one sentence"]}]}, {"title": "Details", "hint": null, "depth": true, "parts": [{"t": "text"}]}, {"title": "Connections", "hint": "Link every related page, even ones that do not exist yet.", "depth": true, "parts": [{"t": "text"}]}, {"title": "Open questions", "hint": null, "depth": true, "parts": [{"t": "text"}]}]}]}</script>
+<script id="core">
+function yamlStr(v){return '"'+String(v).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';}
+function propLine(p,v){
+  if(p.kind==='check') return p.key+': '+(v?'true':'false');
+  v=(v==null?'':String(v)).trim();
+  if(!v) return p.key+':';
+  if(p.kind==='number' && /^-?\d+(\.\d+)?$/.test(v)) return p.key+': '+v;
+  if(p.kind==='link' && v.indexOf('[[')<0) v='[['+v+']]';
+  return p.key+': '+yamlStr(v);
+}
+function cell(v){return String(v==null?'':v).trim().replace(/\|/g,'\\|').replace(/\s*\n\s*/g,'<br>');}
+function oneLine(v){return String(v==null?'':v).trim().replace(/\s*\n\s*/g,' ');}
+function nonBlank(rows){return rows.filter(function(r){return r.some(function(c){return String(c||'').trim();});});}
+function partOut(P,v){
+  var lines=[],filled=false;
+  if(P.t==='fields'){
+    v=v||{};
+    P.names.forEach(function(n){var x=oneLine(v[n]); if(x) filled=true; lines.push('- **'+n+':** '+x);});
+  }else if(P.t==='text'){
+    var s=String(v||'').replace(/\s+$/,'');
+    if(s.trim()){filled=true; lines=s.split('\n');}
+  }else if(P.t==='list'){
+    var items=String(v||'').split('\n').map(function(x){return x.trim();}).filter(Boolean);
+    if(items.length){filled=true; items.forEach(function(x,i){lines.push((i+1)+'. '+x);});}
+    else lines.push('1. ');
+  }else if(P.t==='check'){
+    v=v||[];
+    P.items.forEach(function(it,i){ if(v[i]) filled=true; lines.push('- ['+(v[i]?'x':' ')+'] '+it);});
+  }else if(P.t==='table'){
+    var keep=nonBlank((v&&v.length)?v:P.rows);
+    if(JSON.stringify(keep.map(function(r){return r.map(cell);}))!==JSON.stringify(nonBlank(P.rows))) filled=true;
+    if(!filled) keep=P.rows;
+    lines.push('| '+P.cols.join(' | ')+' |');
+    lines.push('| '+P.cols.map(function(){return '---';}).join(' | ')+' |');
+    keep.forEach(function(r){lines.push('| '+P.cols.map(function(_,i){return cell(r[i]);}).join(' | ')+' |');});
+  }
+  return {lines:lines,filled:filled,table:P.t==='table'};
+}
+function sectionFilled(S,vals){
+  vals=vals||{};
+  return S.parts.some(function(P,pi){return partOut(P,vals[pi]).filled;});
+}
+function anyFilled(T,st){
+  if(T.props.some(function(p){var v=(st.props||{})[p.key]; return p.kind==='check'?false:String(v||'').trim();})) return true;
+  return T.sections.some(function(S,si){return sectionFilled(S,(st.vals||{})[si]);});
+}
+function buildMarkdown(T,st,asTemplate){
+  var L=['---'];
+  if(!T.single){
+    var al=String(st.aliases||'').split(',').map(function(s){return s.trim();}).filter(Boolean);
+    if(al.length){L.push('aliases:'); al.forEach(function(a){L.push('  - '+yamlStr(a));});} else L.push('aliases: []');
+  }
+  T.props.forEach(function(p){L.push(propLine(p,(st.props||{})[p.key]));});
+  L.push('status: '+(st.status||'Idea'));
+  L.push('---');
+  if(T.note){L.push('> '+T.note); L.push('');}
+  if(asTemplate && T.optionsHint){L.push('*'+T.optionsHint+'*'); L.push('');}
+  var depthDone=false;
+  T.sections.forEach(function(S,si){
+    if(S.depth && !depthDone){depthDone=true; L.push('---'); if(asTemplate) L.push('*Everything below is depth. Fill it when this page matters.*'); L.push('');}
+    var vals=(st.vals||{})[si]||{};
+    var outs=S.parts.map(function(P,pi){return partOut(P,vals[pi]);});
+    var filled=outs.some(function(o){return o.filled;});
+    if(S.title) L.push('## '+S.title);
+    var hinted=false;
+    if(S.hint && (asTemplate||!filled)){L.push('*'+S.hint+'*'); hinted=true;}
+    outs.forEach(function(o,i){
+      if(!o.lines.length) return;
+      if(i>0 || (o.table && hinted)) L.push('');
+      o.lines.forEach(function(x){L.push(x);});
+    });
+    L.push('');
+  });
+  return L.join('\n').replace(/\n{3,}/g,'\n\n').replace(/\s+$/,'')+'\n';
+}
+function safeName(n){return String(n||'').replace(/[\\\/:*?"<>|#^\[\]]/g,'').trim();}
+if(typeof module!=='undefined') module.exports={buildMarkdown:buildMarkdown,partOut:partOut,sectionFilled:sectionFilled,anyFilled:anyFilled,safeName:safeName};
+</script>
+<script>
+(function(){
+var TYPES=JSON.parse(document.getElementById('schema').textContent).types;
+var BY={}; TYPES.forEach(function(t){BY[t.name]=t;});
+var PATH=['Game Overview','World Overview','Magic','Continent','Zone','Settlement','Character','Creature','Quest','Stats and Formulas','Combat Rules','Class','Ability','Rarity and Item Budgets','Weapon','Dungeon','Boss'];
+var store={
+  get:function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}},
+  set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+};
+var $=function(id){return document.getElementById(id);};
+var PAGES=store.get('rpgwiki-pages',{}), cur=null, T=null, st=null, FLOW=[], pos=0;
+var downloads=null, sample=null, browse=store.get('rpgwiki-browse',false), homeOpen=store.get('rpgwiki-homeopen',{});
+
+function h(tag,attrs){
+  var el=document.createElement(tag);
+  for(var k in (attrs||{})){
+    if(k==='text') el.textContent=attrs[k];
+    else if(k==='cls') el.className=attrs[k];
+    else if(k.slice(0,2)==='on') el.addEventListener(k.slice(2),attrs[k]);
+    else if(attrs[k]!==false && attrs[k]!=null) el.setAttribute(k,attrs[k]);
+  }
+  for(var i=2;i<arguments.length;i++){var c=arguments[i]; if(c) el.appendChild(c);}
+  return el;
+}
+function blank(T){
+  var p={}; T.props.forEach(function(x){ if(x.kind==='check') p[x.key]=false; });
+  return {aliases:'',status:'Idea',props:p,vals:{}};
+}
+function savePages(){store.set('rpgwiki-pages',PAGES);}
+function allPages(){return Object.keys(PAGES).map(function(k){return PAGES[k];}).filter(function(p){return BY[p.type];});}
+function pagesOf(typeName){
+  return allPages().filter(function(p){return p.type===typeName;}).sort(function(a,b){return (a.name||'').localeCompare(b.name||'');});
+}
+function started(p){var t=BY[p.type]; return !!((p.name&&!t.single)||anyFilled(t,p.st));}
+function stateOf(p){
+  if(!p) return ['Not started',''];
+  if(p.copied) return ['Copied','ok'];
+  return started(p)?['In progress','mid']:['Not started',''];
+}
+function lower(s){return s.charAt(0).toLowerCase()+s.slice(1);}
+function label(p){return BY[p.type].single?p.type:(p.name||'Untitled '+lower(p.type));}
+
+/* ================= the map ================= */
+function openPage(id,typeName){
+  if(!PAGES[id]) PAGES[id]={id:id,type:typeName,name:BY[typeName].single?typeName:'',st:blank(BY[typeName]),copied:false};
+  cur=PAGES[id]; T=BY[cur.type]; st=cur.st;
+  if(!st.vals) st.vals={}; if(!st.props) st.props={};
+  FLOW=[];
+  if(T.single) T.sections.forEach(function(S,si){FLOW.push({k:'sec',si:si});});
+  else{FLOW.push({k:'glance'}); if(T.props.length) FLOW.push({k:'facts'});}
+  FLOW.push({k:'finish'});
+  if(!T.single) T.sections.forEach(function(S,si){ if(S.depth) FLOW.push({k:'sec',si:si,extra:true}); });
+  pos=started(cur)?finishPos():0;
+  store.set('rpgwiki-cur',id);
+  $('home').hidden=true; $('edit').hidden=false;
+  fillNames(); renderStep();
+  if(location.hash!=='#page'){try{location.hash='page';}catch(e){}}
+}
+function finishPos(){for(var i=0;i<FLOW.length;i++) if(FLOW[i].k==='finish') return i; return 0;}
+function openSingle(name){openPage('s:'+name,name);}
+function newOf(name){openPage('p'+Date.now(),name);}
+function pathState(){
+  var done=0,next=null;
+  PATH.forEach(function(nm){
+    var t=BY[nm], ok, page;
+    if(t.single){page=PAGES['s:'+nm]; ok=!!(page&&page.copied);}
+    else{var ps=pagesOf(nm); ok=ps.some(function(p){return p.copied;}); page=ps[0];}
+    if(ok) done++; else if(!next) next={t:t,page:page};
+  });
+  return {done:done,next:next};
+}
+function meter(frac){var m=h('div',{cls:'meter','aria-hidden':'true'}),i=h('i',{}); i.style.width=Math.round(frac*100)+'%'; m.appendChild(i); return m;}
+function group(title,key,pillText,body){
+  var d=h('details',{cls:'sec'},h('summary',{},h('span',{cls:'grow',text:title}),h('span',{cls:'pill',text:pillText})),body);
+  if(homeOpen[key]) d.open=true;
+  d.addEventListener('toggle',function(){homeOpen[key]=d.open; store.set('rpgwiki-homeopen',homeOpen);});
+  return d;
+}
+function pageRow(p,name,typeName){
+  var s=stateOf(p);
+  return h('button',{type:'button',cls:'item',onclick:function(){ if(p) openPage(p.id,p.type); else openSingle(typeName); }},
+    h('span',{cls:'grow',text:name}),h('span',{cls:'pill '+s[1],text:s[0]}));
+}
+function typeRow(t){
+  var made=pagesOf(t.name), row=h('div',{cls:'typerow'},
+    h('div',{cls:'top'},h('span',{text:t.name}),
+      h('button',{type:'button',cls:'small',text:'New','aria-label':'New '+lower(t.name),onclick:function(){newOf(t.name);}})));
+  if(made.length){
+    var chips=h('div',{cls:'chips'});
+    made.forEach(function(p){chips.appendChild(h('button',{type:'button',text:label(p)+(p.copied?' ✓':''),onclick:function(){openPage(p.id,p.type);}}));});
+    row.appendChild(chips);
+  }
+  return row;
+}
+function renderHome(){
+  var box=$('homebody'); box.textContent='';
+  var ps=pathState(), n=ps.next;
+  var card=h('section',{cls:'card callout'},h('p',{cls:'eyebrow',text:n?'Next step · '+(ps.done+1)+' of '+PATH.length:'First pass complete'}));
+  if(n){
+    var going=n.page&&started(n.page);
+    card.appendChild(h('h2',{text:n.t.single?n.t.name:(going?'Finish '+label(n.page):'Your first '+lower(n.t.name))}));
+    card.appendChild(h('p',{cls:'hint',text:n.t.single?'A few short questions. Skip any you cannot answer yet.':'A name and a few short answers. That is a finished page.'}));
+    card.appendChild(meter(ps.done/PATH.length));
+    card.appendChild(h('button',{type:'button',cls:'primary',text:going?'Continue':'Start',onclick:function(){
+      if(n.t.single) openSingle(n.t.name); else if(n.page) openPage(n.page.id,n.page.type); else newOf(n.t.name);}}));
+  }else{
+    card.appendChild(h('h2',{text:'Now grow it'}));
+    card.appendChild(h('p',{cls:'hint',text:'Browse below and add the next zone, quest or item whenever you like.'}));
+  }
+  box.appendChild(card);
+
+  var open=allPages().filter(function(p){return !p.copied&&started(p)&&!(n&&n.page===p);})
+    .sort(function(a,b){return (b.t||0)-(a.t||0);}).slice(0,4);
+  if(open.length){
+    var oc=h('section',{cls:'card'},h('h2',{text:'Pick up where you left off'}));
+    open.forEach(function(p){oc.appendChild(pageRow(p,label(p),p.type));});
+    box.appendChild(oc);
+  }
+
+  box.appendChild(h('button',{type:'button',cls:'ghost',text:browse?'Hide the full list':'Browse every page in the vault',onclick:function(){browse=!browse; store.set('rpgwiki-browse',browse); renderHome();}}));
+  if(!browse) return;
+  var groups={};
+  TYPES.forEach(function(t){
+    var key=t.single&&t.group!=='Foundations'?'Rules of the game':t.group;
+    (groups[key]=groups[key]||[]).push(t);
+  });
+  ['Foundations','World','People and Creatures','Adventures','Items','Systems','Rules of the game','Other'].forEach(function(key){
+    var list=groups[key]; if(!list) return;
+    var body=h('div',{cls:'secbody'}), pill;
+    if(list[0].single){
+      var done=0,lastSub=null;
+      list.forEach(function(t){
+        if(key==='Rules of the game'&&t.group!==lastSub){lastSub=t.group; body.appendChild(h('p',{cls:'sublabel',text:t.group}));}
+        var p=PAGES['s:'+t.name]; if(p&&p.copied) done++;
+        body.appendChild(pageRow(p,t.name,t.name));
+      });
+      pill=done+' of '+list.length;
+    }else{
+      var count=0;
+      list.forEach(function(t){count+=pagesOf(t.name).length; body.appendChild(typeRow(t));});
+      pill=count+(count===1?' page':' pages');
+    }
+    box.appendChild(group(key==='Other'?'Anything else':key,key,pill,body));
+  });
+  box.appendChild(h('p',{cls:'hint',text:'Pages you start are remembered in this browser only. Your vault is the real copy.'}));
+}
+function showHome(){
+  if(cur&&!started(cur)){delete PAGES[cur.id]; savePages();}
+  cur=null; store.set('rpgwiki-cur',null);
+  $('edit').hidden=true; $('home').hidden=false; renderHome(); window.scrollTo(0,0);
+  if(location.hash==='#page'){try{location.hash='';}catch(e){}}
+}
+
+/* ================= ideas from Claude ================= */
+function summary(t,s,cap){
+  var out=[];
+  t.props.forEach(function(p){var v=(s.props||{})[p.key]; if(p.kind!=='check'&&String(v||'').trim()) out.push(p.key.replace(/_/g,' ')+': '+String(v).trim());});
+  t.sections.forEach(function(S,si){
+    var vals=(s.vals||{})[si]||{};
+    S.parts.forEach(function(P,pi){
+      var o=partOut(P,vals[pi]); if(!o.filled) return;
+      var lines=o.lines.filter(function(l){return !/^- \*\*[^*]+:\*\* *$/.test(l)&&!/^\|[\s|]*\|$/.test(l);});
+      out.push((S.title||t.name)+':\n'+lines.join('\n'));
+    });
+  });
+  return out.join('\n').slice(0,cap);
+}
+function worldContext(){
+  var out=[], seen={};
+  ['Game Overview','World Overview','Magic'].forEach(function(nm){
+    var p=PAGES['s:'+nm]; if(!p||p===cur) return;
+    var s=summary(BY[nm],p.st,1800); if(s) out.push('['+nm+']\n'+s);
+  });
+  T.props.forEach(function(pr){
+    var v=String(st.props[pr.key]||'').replace(/[\[\]]/g,'').trim().toLowerCase(); if(!v||seen[v]) return;
+    allPages().forEach(function(p){
+      if(p!==cur&&String(p.name||'').trim().toLowerCase()===v&&!seen[v]){seen[v]=1; var s=summary(BY[p.type],p.st,1200); if(s) out.push('['+p.type+': '+p.name+']\n'+s);}
+    });
+  });
+  return out.join('\n\n').slice(0,6000);
+}
+function askIdeas(what,hint,box,apply){
+  if(!sample) return;
+  box.textContent=''; box.appendChild(h('p',{cls:'hint',text:'Thinking of a few options…'}));
+  var ctx=worldContext(), here=summary(T,st,2000);
+  var prompt='You are helping one person design their own single-player text-based RPG. They are stuck on one blank in their design notes and want options to react to.\n\n'
+    +'THEIR GAME SO FAR:\n'+(ctx||'Nothing written yet. Offer varied directions.')+'\n\n'
+    +'THE PAGE THEY ARE WRITING: '+T.name+(T.single?'':' called "'+(cur.name||'unnamed')+'"')+'\n'
+    +'ALREADY ON THIS PAGE:\n'+(here||'Nothing yet.')+'\n\n'
+    +'THE BLANK: '+what+(hint?'\nGuidance for this blank: '+hint:'')+'\n\n'
+    +'Give exactly 3 different options for this blank, one per line. Each under 30 words, concrete, and consistent with everything above. Invent original names; never borrow from existing games, books or films. No numbering, no bullets, no preamble, no commentary.';
+  sample(prompt,{modelTier:'quick',cache:false}).then(function(r){
+    var opts=String((r&&r.text)||'').split('\n').map(function(x){return x.replace(/^[\s\-*•\d.)]+/,'').trim();}).filter(Boolean).slice(0,3);
+    box.textContent='';
+    if(!opts.length){box.appendChild(h('p',{cls:'hint',text:'No ideas came back. Try again in a moment.'})); return;}
+    box.appendChild(h('p',{cls:'hint',text:'Tap one to use it, then make it yours.'}));
+    opts.forEach(function(o){box.appendChild(h('button',{type:'button',cls:'idea',text:o,onclick:function(){apply(o); box.textContent='';}}));});
+    box.appendChild(h('button',{type:'button',cls:'small',text:'None of these',onclick:function(){box.textContent='';}}));
+  },function(e){
+    box.textContent='';
+    if(e&&e.code==='not_granted'){sample=null; renderStep(); return;}
+    box.appendChild(h('p',{cls:'hint',text:e&&e.code==='rate_limited'?'Too many requests just now. Try again in a minute.':'Ideas are not available right now.'}));
+  });
+}
+
+/* ================= one page, one step ================= */
+function persist(){cur.copied=false; cur.t=Date.now(); savePages();}
+function grow(t){t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px';}
+function area(id,val,placeholder,rows,oninput){
+  var t=h('textarea',{id:id,rows:rows||1,placeholder:placeholder||''});
+  t.value=val||'';
+  t.addEventListener('input',function(){grow(t); oninput(t.value); changed();});
+  return t;
+}
+function withIdeas(id,labelText,what,hint,ta,hideLabel){
+  var ideas=h('div',{cls:'ideas'}), row=h('div',{cls:'labrow'});
+  var lab=h('label',{'for':id,text:labelText}); if(hideLabel) lab.style.cssText='position:absolute;left:-9999px';
+  row.appendChild(lab);
+  if(sample) row.appendChild(h('button',{type:'button',cls:'spark',text:'✦ Ideas','aria-label':'Ideas for '+labelText,onclick:function(){
+    askIdeas(what,hint,ideas,function(o){ta.value=ta.value.trim()?ta.value.replace(/\s+$/,'')+'\n'+o:o; ta.dispatchEvent(new Event('input'));});}}));
+  if(hideLabel&&!sample) row.style.display='none';
+  return h('div',{cls:'field'},row,ta,ideas);
+}
+function secVals(si){ if(!st.vals[si]) st.vals[si]={}; return st.vals[si]; }
+function renderPart(S,si,P,pi){
+  var box=h('div',{cls:'stack',style:'gap:12px'});
+  var vals=secVals(si), id='s'+si+'p'+pi, title=S.title||T.name;
+  if(P.t==='fields'){
+    if(!vals[pi]) vals[pi]={};
+    P.names.forEach(function(n,k){
+      box.appendChild(withIdeas(id+'f'+k,n,(S.title&&S.title!=='At a glance'?S.title+' — ':'')+n,S.hint,
+        area(id+'f'+k,vals[pi][n],'',1,function(v){vals[pi][n]=v;})));
+    });
+  }else if(P.t==='text'){
+    var linky=title==='Connections';
+    box.appendChild(withIdeas(id,title,title,S.hint,area(id,vals[pi],linky?'[[Page name]], [[Another page]]':'Write as much or as little as you like',3,function(v){vals[pi]=v;}),true));
+  }else if(P.t==='list'){
+    box.appendChild(withIdeas(id,title,title+' (a short list, one item per line)',S.hint,area(id,vals[pi],'One per line',3,function(v){vals[pi]=v;}),true));
+  }else if(P.t==='check'){
+    if(!vals[pi]) vals[pi]=[];
+    P.items.forEach(function(it,k){
+      var c=h('input',{type:'checkbox',id:id+'c'+k}); c.checked=!!vals[pi][k];
+      c.addEventListener('change',function(){vals[pi][k]=c.checked; changed();});
+      box.appendChild(h('div',{cls:'checkline'},c,h('label',{'for':id+'c'+k,text:it})));
+    });
+  }else if(P.t==='table'){
+    var fixedRows=P.rows.filter(function(r){return r[0];}), fixed=fixedRows.length;
+    if(!vals[pi]||!vals[pi].length) vals[pi]=fixed?fixedRows.map(function(r){return r.slice();}):[P.cols.map(function(){return '';})];
+    vals[pi].forEach(function(r,ri){
+      var isFixed=ri<fixed;
+      var legend=h('div',{cls:'legend'},h('span',{text:isFixed?((P.cols[0]?P.cols[0]+': ':'')+r[0]):('Row '+(ri+1-fixed))}));
+      if(!isFixed && vals[pi].length>1) legend.appendChild(h('button',{type:'button',cls:'small',text:'Remove',onclick:function(){vals[pi].splice(ri,1); changed(); renderStep(true);}}));
+      var row=h('div',{cls:'trow'},legend);
+      P.cols.forEach(function(cn,ci){
+        if(isFixed && ci===0) return;
+        var cid=id+'r'+ri+'c'+ci;
+        row.appendChild(h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':cid,text:cn||('Column '+(ci+1))})),
+          area(cid,r[ci],'',1,function(v){r[ci]=v;})));
+      });
+      box.appendChild(row);
+    });
+    if(!fixed||vals[pi].length>fixed||true) box.appendChild(h('button',{type:'button',cls:'ghost',text:'Add a row',onclick:function(){vals[pi].push(P.cols.map(function(){return '';})); changed(); renderStep(true);}}));
+  }
+  return box;
+}
+function propControl(p){
+  var id='prop-'+p.key, lab=p.key.replace(/_/g,' '), ctl;
+  lab=lab.charAt(0).toUpperCase()+lab.slice(1);
+  if(p.kind==='check'){
+    ctl=h('input',{type:'checkbox',id:id}); ctl.checked=!!st.props[p.key];
+    ctl.addEventListener('change',function(){st.props[p.key]=ctl.checked; changed();});
+    return h('div',{cls:'checkline'},ctl,h('label',{'for':id,text:lab}));
+  }
+  if(p.options){
+    ctl=h('select',{id:id}); ctl.appendChild(h('option',{value:'',text:'Not set'}));
+    p.options.forEach(function(o){ctl.appendChild(h('option',{value:o,text:o}));});
+    ctl.value=st.props[p.key]||'';
+    ctl.addEventListener('change',function(){st.props[p.key]=ctl.value; changed();});
+  }else{
+    ctl=h('input',{type:'text',id:id,autocomplete:'off',inputmode:p.kind==='number'?'numeric':false,list:p.kind==='link'?'names':false,placeholder:p.kind==='link'?'Name of the page':''});
+    ctl.value=st.props[p.key]||'';
+    ctl.addEventListener('input',function(){st.props[p.key]=ctl.value; changed();});
+  }
+  return h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':id,text:lab})),ctl);
+}
+function pageName(){return T.single?T.name:(safeName(cur.name)||'Untitled');}
+function pagePath(){return (T.folder?T.folder+'/':'')+pageName()+'.md';}
+function currentMd(){return buildMarkdown(T,st,false);}
+function go(i){pos=Math.max(0,Math.min(FLOW.length-1,i)); renderStep();}
+function jumpRow(i,title){
+  var v=FLOW[i], filled;
+  if(v.k==='glance') filled=sectionFilled(T.sections[0],st.vals[0]);
+  else if(v.k==='facts') filled=T.props.some(function(p){return p.kind!=='check'&&String(st.props[p.key]||'').trim();});
+  else filled=sectionFilled(T.sections[v.si],st.vals[v.si]);
+  return h('button',{type:'button',cls:'item',onclick:function(){go(i);}},h('span',{cls:'dot'+(filled?' on':'')}),h('span',{cls:'grow',text:title}),h('span',{cls:'pill',text:filled?'Edit':'Add'}));
+}
+function renderFinish(form){
+  var s=h('section',{cls:'card callout'},
+    h('p',{cls:'eyebrow',text:cur.copied?'Copied':'Ready when you are'}),
+    h('h2',{text:cur.copied?'Now paste it into Obsidian':'Copy this page into your vault'}));
+  var ol=h('ol',{cls:'steps'});
+  (T.single?['Tap Copy page.','In Obsidian, open '+T.name+'.','Select everything in the note and paste over it.']
+           :['Tap Copy page.','In Obsidian, make a new note in the folder below, named '+pageName()+'.','Paste.'])
+    .forEach(function(x){ol.appendChild(h('li',{text:x}));});
+  s.appendChild(ol); s.appendChild(h('p',{cls:'dest',text:pagePath()}));
+  s.appendChild(h('p',{cls:'hint',text:'Blanks stay as empty headings, so you can finish them later here or in Obsidian.'}));
+  if(cur.copied) s.appendChild(h('button',{type:'button',text:'Back to the map for the next step',onclick:showHome}));
+  form.appendChild(s);
+
+  var base=[],extra=[];
+  FLOW.forEach(function(v,i){
+    if(v.k==='finish') return;
+    var title=v.k==='glance'?'The essentials':v.k==='facts'?'Facts':(T.sections[v.si].title||'Main table');
+    (v.extra?extra:base).push(jumpRow(i,title));
+  });
+  var bc=h('section',{cls:'card'},h('h2',{text:T.single?'Sections':'What you have'}));
+  base.forEach(function(r){bc.appendChild(r);}); form.appendChild(bc);
+  if(extra.length){
+    var filled=FLOW.filter(function(v){return v.extra&&sectionFilled(T.sections[v.si],st.vals[v.si]);}).length;
+    var body=h('div',{cls:'secbody'},h('p',{cls:'hint',text:'All optional. Add one whenever this page starts to matter.'}));
+    extra.forEach(function(r){body.appendChild(r);});
+    var d=h('details',{cls:'sec'},h('summary',{},h('span',{cls:'grow',text:'Go deeper'}),h('span',{cls:'pill',text:filled+' of '+extra.length})),body);
+    if(filled||cur.deep) d.open=true;
+    d.addEventListener('toggle',function(){cur.deep=d.open; savePages();});
+    form.appendChild(d);
+  }
+
+  var mf=h('div',{cls:'row2'});
+  var ss=h('select',{id:'prop-status'});
+  ['Idea','Draft','Final'].forEach(function(o){ss.appendChild(h('option',{value:o,text:o}));});
+  ss.value=st.status||'Idea'; ss.addEventListener('change',function(){st.status=ss.value; changed();});
+  mf.appendChild(h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'prop-status',text:'Status'})),ss));
+  if(!T.single){
+    var al=h('input',{type:'text',id:'prop-aliases',autocomplete:'off',placeholder:'Separate with commas'});
+    al.value=st.aliases||''; al.addEventListener('input',function(){st.aliases=al.value; changed();});
+    mf.appendChild(h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'prop-aliases',text:'Other names it goes by'})),al));
+  }
+  var vault=h('input',{type:'text',id:'vault',autocomplete:'off'}); vault.value=store.get('rpgwiki-vault','RPG World Wiki');
+  var link=h('a',{id:'obslink',href:'#',text:'Send this page straight to Obsidian'});
+  var setLink=function(){link.setAttribute('href','obsidian://new?vault='+encodeURIComponent(vault.value.trim())+'&file='+encodeURIComponent(pagePath().replace(/\.md$/,''))+(T.single?'&overwrite=true':'')+'&content='+encodeURIComponent(currentMd()));};
+  vault.addEventListener('input',function(){store.set('rpgwiki-vault',vault.value); setLink();}); setLink();
+  var pre=h('pre',{id:'preview'}); pre.textContent=currentMd();
+  var linkP=h('p',{cls:'hint'},link); linkP.appendChild(document.createTextNode('. Works only where the Obsidian app is installed and app links are allowed. If nothing happens, use Copy page.'));
+  form.appendChild(h('details',{cls:'sec'},h('summary',{},h('span',{cls:'grow',text:'More options'})),
+    h('div',{cls:'secbody'},mf,
+      h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'vault',text:'Vault name (for the direct link)'})),vault),linkP,
+      h('p',{cls:'sublabel',text:'The finished page'}),pre,
+      h('button',{type:'button',text:'Delete this draft',onclick:function(){delete PAGES[cur.id]; savePages(); cur=null; showHome();}}))));
+}
+function renderStep(keepScroll){
+  var y=window.scrollY, form=$('form'), v=FLOW[pos]; form.textContent=''; $('toast').hidden=true;
+  $('etitle').textContent=T.single?T.name:(cur.name?cur.name:'New '+lower(T.name));
+  var core=FLOW.filter(function(x){return !x.extra;}), where;
+  if(v.extra){
+    var ex=FLOW.filter(function(x){return x.extra;});
+    where=T.name+' · optional section '+(ex.indexOf(v)+1)+' of '+ex.length;
+    $('emeter').style.width='100%';
+  }else{
+    where=(T.single?'':T.name+' · ')+(v.k==='finish'?'Overview':'Step '+(core.indexOf(v)+1)+' of '+(core.length-1));
+    $('emeter').style.width=Math.round(core.indexOf(v)/(core.length-1)*100)+'%';
+  }
+  $('ewhere').textContent=where;
+  if(v.k==='glance'){
+    var G=T.sections[0], nameIn=h('input',{type:'text',id:'name',autocomplete:'off',placeholder:'What is it called?'});
+    nameIn.value=cur.name||'';
+    nameIn.addEventListener('input',function(){cur.name=nameIn.value; changed(); $('etitle').textContent=cur.name||'New '+lower(T.name);});
+    form.appendChild(h('section',{cls:'card'},h('h2',{text:'The essentials'}),
+      h('p',{cls:'hint',text:'A name and these few answers make a finished page. Rough is fine.'}),
+      h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'name',text:'Name'})),nameIn),
+      renderPart(G,0,G.parts[0],0)));
+  }else if(v.k==='facts'){
+    var grid=h('div',{cls:'row2'}); T.props.forEach(function(p){grid.appendChild(propControl(p));});
+    form.appendChild(h('section',{cls:'card'},h('h2',{text:'Facts'}),
+      h('p',{cls:'hint',text:'Quick labels that sort this page into your vault tables. Type a page name and it becomes a link. Skip any you do not know yet.'}),grid));
+  }else if(v.k==='sec'){
+    var S=T.sections[v.si], card=h('section',{cls:'card'},h('h2',{text:S.title||T.name}));
+    if(pos===0&&T.note) card.appendChild(h('p',{cls:'hint',text:T.note}));
+    if(S.hint) card.appendChild(h('p',{cls:'hint',text:S.hint}));
+    S.parts.forEach(function(P,pi){card.appendChild(renderPart(S,v.si,P,pi));});
+    form.appendChild(card);
+  }else renderFinish(form);
+
+  var prev=$('prev'), next=$('next');
+  $('save').hidden=!(downloads&&v.k==='finish');
+  if(v.k==='finish'){prev.hidden=true; next.textContent=cur.copied?'Copy again':'Copy page';}
+  else if(v.extra){prev.hidden=false; prev.textContent='Overview'; next.textContent=(FLOW[pos+1]&&FLOW[pos+1].extra)?'Next section':'Done';}
+  else{prev.hidden=false; prev.textContent=pos===0?'All pages':'Back'; next.textContent=FLOW[pos+1].k==='finish'?'Finish':'Next';}
+  var es=stateOf(cur), e=$('estate'); e.textContent=es[0]; e.className='pill '+es[1];
+  form.querySelectorAll('textarea').forEach(grow);
+  window.scrollTo(0,keepScroll?y:0);
+}
+function changed(){
+  persist(); $('toast').hidden=true;
+  var es=stateOf(cur), e=$('estate'); e.textContent=es[0]; e.className='pill '+es[1];
+  var pre=$('preview'); if(pre) pre.textContent=currentMd();
+}
+function toast(msg,err){var t=$('toast'); t.textContent=msg; t.className='toast'+(err?' err':''); t.hidden=false;}
+function fillNames(){
+  var dl=$('names'), seen={}; dl.textContent='';
+  allPages().forEach(function(p){var n=safeName(p.name); if(n&&!seen[n]&&!BY[p.type].single){seen[n]=1; dl.appendChild(h('option',{value:n}));}});
+}
+function needName(){
+  if(T.single||safeName(cur.name)) return false;
+  go(0); toast('Give it a name first.',true); var n=$('name'); if(n) n.focus(); return true;
+}
+function copied(msg){cur.copied=true; savePages(); renderStep(); toast(msg);}
+function doCopy(){
+  if(needName()) return;
+  var md=currentMd();
+  var ok=function(){copied('Copied to your clipboard.');};
+  var fallback=function(){
+    var ta=h('textarea',{}); ta.value=md; document.body.appendChild(ta); ta.select();
+    var done=false; try{done=document.execCommand('copy');}catch(e){}
+    document.body.removeChild(ta);
+    if(done) ok(); else toast('Copying was blocked here. Open More options and copy the finished page by hand.',true);
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(md).then(ok,fallback); else fallback();
+}
+
+/* ================= wiring ================= */
+$('back').addEventListener('click',showHome);
+window.addEventListener('hashchange',function(){ if(location.hash!=='#page'&&cur) showHome(); });
+$('prev').addEventListener('click',function(){
+  var v=FLOW[pos];
+  if(v.extra) go(finishPos()); else if(pos===0) showHome(); else go(pos-1);
+});
+$('next').addEventListener('click',function(){
+  var v=FLOW[pos];
+  if(v.k==='finish') doCopy();
+  else if(v.extra) go(FLOW[pos+1]&&FLOW[pos+1].extra?pos+1:finishPos());
+  else go(pos+1);
+});
+$('save').addEventListener('click',function(){
+  if(!downloads||needName()) return;
+  downloads.save({filename:pageName()+'.md',data:currentMd()}).then(function(){
+    copied('Saved. Move the file into '+(T.folder||'the top of your vault')+(T.single?', replacing the one there.':'.'));
+  },function(){toast('The file was not saved. Use Copy page instead.',true);});
+});
+var last=store.get('rpgwiki-cur',null);
+if(last&&PAGES[last]&&BY[PAGES[last].type]) openPage(last,PAGES[last].type); else showHome();
+if(window.claude&&typeof window.claude.use==='function'){
+  window.claude.use('downloads').then(function(d){ if(d){downloads=d; if(cur) renderStep(true);} },function(){});
+  window.claude.use('sample').then(function(s){ if(s){sample=s; if(cur) renderStep(true);} },function(){});
+}
+})();
+</script>
+</body>
+</html>
