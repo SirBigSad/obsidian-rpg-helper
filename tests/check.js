@@ -2,7 +2,8 @@
    1. The app file is the artifact page plus the phone helper, and nothing else.
    2. Every script in it parses.
    3. Every form still produces a well-formed Obsidian page.
-   4. Pages read back from the vault come back unchanged. */
+   4. Pages read back from the vault come back unchanged.
+   5. Every form and essential question has guidance. */
 const fs=require('fs'),path=require('path');const R=path.join(__dirname,'..');
 const page=fs.readFileSync(path.join(R,'src/index.html'),'utf8');
 const app=fs.readFileSync(path.join(R,'rpg-wiki-builder.html'),'utf8');
@@ -42,6 +43,20 @@ for(const T of schema.types){
   const hand=a.replace('\nstatus: Draft','\ntags:\n  - mine\nstatus: Draft')+'\n## My own section\nHand-written\n';
   const c=m.exports.buildMarkdown(T,m.exports.parseMarkdown(T,hand),false);
   ok(c.includes('## My own section\nHand-written')&&c.includes('tags:\n  - mine'),T.name+': hand-added content is lost');
+}
+// 5. Every form says what it is for, and every essential question has guidance.
+const guide=JSON.parse(app.match(/<script id="guide" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+for(const T of schema.types){
+  const g=guide[T.name];
+  ok(g&&g.about&&g.done,T.name+': no "what this page is for"');
+  if(!g)continue;
+  const first=T.sections[0];
+  if(!T.single)first.parts[0].names.forEach(n=>ok(g.tips[n]||guide['*'].tips[n],T.name+': no guidance for '+n));
+  else T.sections.forEach(S=>{
+    const tip=k=>g.tips[k]||guide['*'].tips[k];
+    const names=S.parts.filter(P=>P.t==='fields').flatMap(P=>P.names);
+    ok(tip(S.title||T.name)||(names.length&&names.every(tip)),T.name+': no guidance for '+(S.title||T.name));
+  });
 }
 if(fail){console.error(fail+' check(s) failed');process.exit(1)}
 console.log('all checks passed: '+schema.types.length+' forms');
