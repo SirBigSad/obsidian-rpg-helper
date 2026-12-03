@@ -166,6 +166,44 @@ td{font-variant-numeric:tabular-nums}
 .buildtag{font-size:.75rem;color:var(--muted);margin:0;text-align:center}
 .lrow{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .lrow .grow .hint{display:block}
+.k-place{--k:#4ec9b0}.k-person{--k:#e5c07b}.k-creature{--k:#e87680}.k-item{--k:#61afef}.k-quest{--k:#d38aea}.k-lore{--k:#9db4d0}.k-group{--k:#d99a5e}.k-rules{--k:#98c379}.k-other{--k:var(--accent)}.k-miss{--k:var(--muted)}
+button.inl[class*="k-"]{color:var(--k)}
+#play{gap:8px}
+.plog{font-family:var(--mono);font-size:.86rem;line-height:1.55;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-y:auto;overflow-wrap:anywhere;white-space:pre-wrap;height:300px}
+.ln{min-height:.6em}
+.ln.gap{height:.7em;min-height:0}
+.ln.hd{font-weight:700;color:var(--text);border-bottom:1px solid var(--line);padding-bottom:2px;margin-bottom:3px}
+.ln.dim,.ln .dim{color:var(--muted)}
+.ln.you{color:var(--accent);font-weight:600}
+.ln.ask{color:#fff;font-weight:600}
+.ln.ask::before{content:"? ";color:var(--accent)}
+.ln.ok{color:var(--done)}
+.ln.warn{color:var(--warn)}
+.ln.say{font-style:italic}
+.ln.opt{padding-left:4px}
+button.ent,span.ent{display:inline;font:inherit;border:0;background:none;padding:0;min-height:0;color:var(--k);font-weight:600;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--k) 45%,transparent);text-underline-offset:3px;border-radius:2px}
+button.ent.k-miss{font-weight:500;text-decoration-style:dashed}
+button.cmd{display:inline;font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--text);padding:0 6px;min-height:0;border-radius:4px;font-weight:500;line-height:1.35}
+.pbar{display:flex;flex-direction:column;gap:6px;position:relative}
+.pchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+.pchips::-webkit-scrollbar{display:none}
+.pchips button{flex:none;min-height:34px;padding:2px 12px;font-weight:500;font-size:.84rem;border-radius:99px;background:var(--accent-soft);border-color:transparent;color:var(--text);font-family:var(--mono)}
+.pline{display:flex;gap:8px;align-items:flex-end}
+.pcaret{font-family:var(--mono);color:var(--accent);font-weight:700;padding-bottom:10px}
+#pin{font-family:var(--mono);font-size:.95rem;min-height:44px;resize:none;flex:1 1 auto}
+#psend{flex:none}
+.pstat{font-size:.76rem;color:var(--muted);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pstat.err{color:var(--warn);white-space:normal}
+.ptip{position:absolute;left:0;right:0;bottom:100%;margin-bottom:8px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--k);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 28px rgba(0,0,0,.55);z-index:5;max-height:60vh;overflow-y:auto}
+.tipkind{font-size:.74rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--k)}
+.tipx{border:0;background:none;color:var(--muted);min-height:28px;padding:0 4px}
+.tipname{font-family:Georgia,"Iowan Old Style","Times New Roman",serif;font-size:1.3rem;line-height:1.15;overflow-wrap:anywhere}
+.tipmeta{font-size:.8rem;color:var(--muted)}
+.tipgist{margin:0;font-size:.92rem}
+.tipgist.none{color:var(--muted)}
+.tipacts{display:flex;flex-wrap:wrap;gap:6px}
+.tipacts button{min-height:38px;padding:4px 14px;font-size:.86rem}
+.tabs button{font-size:.86rem;padding:8px 4px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -270,6 +308,8 @@ td{font-variant-numeric:tabular-nums}
     <div id="readbody" class="stack"></div>
   </div>
 
+  <div id="play" class="stack" hidden></div>
+
   <div id="new" class="stack" hidden>
     <div class="stack" style="gap:4px"><h1 class="wtitle">New page</h1><p class="hint">Pick what you are making. You get a name and a few short questions; everything else is optional.</p></div>
     <div class="field"><label class="sr" for="kq">Find a kind of page</label><input type="text" id="kq" autocomplete="off" placeholder="Find a kind of page, like quest or weapon"></div>
@@ -305,6 +345,7 @@ td{font-variant-numeric:tabular-nums}
   <nav class="tabs" id="tabs" aria-label="Sections">
     <button type="button" id="tab-build">Home</button>
     <button type="button" id="tab-wiki">Wiki</button>
+    <button type="button" id="tab-play">Play</button>
     <button type="button" id="tab-new">＋ New</button>
     <button type="button" id="tab-tools">Tools <span class="pill mid" id="loosecount" hidden></span></button>
   </nav>
@@ -848,15 +889,15 @@ function restoreBackup(text){
 var ONLY=false;   // editing a single section opened from an article
 var STACK=[], TAB=store.get('rpgwiki-tab','build');
 function setView(v){
-  ['home','wiki','new','edit','read','loose','tool'].forEach(function(n){$(n).hidden=(n!==v);});
+  ['home','wiki','play','new','edit','read','loose','tool'].forEach(function(n){$(n).hidden=(n!==v);});
   $('tabs').hidden=(v==='edit');
-  ['build','wiki','new','tools'].forEach(function(n){$('tab-'+n).className=(n===TAB?'on':'');});
+  ['build','wiki','play','new','tools'].forEach(function(n){$('tab-'+n).className=(n===TAB?'on':'');});
   $('back').textContent='‹ '+backLabel();
   var le=looseEnds(), c=le.missing.length+le.gaps.length+le.levels.length, lc=$('loosecount');
   lc.hidden=!c; lc.textContent=String(c);
 }
 function setTab(t){DIR=0; TAB=t; store.set('rpgwiki-tab',t==='new'?'build':t); STACK=[]; show(null);}
-var TABNAME={build:'Home',wiki:'Wiki','new':'New page',tools:'Tools'};
+var TABNAME={build:'Home',wiki:'Wiki',play:'Play','new':'New page',tools:'Tools'};
 if(TAB==='loose') TAB='tools';
 function backLabel(){   // says where Back goes
   var d=STACK[STACK.length-2];
@@ -906,7 +947,7 @@ function leaveEdit(){
 }
 var DIR=0, BASEY={};   // DIR: 1 going deeper, -1 coming back, 0 changing tab
 function arrive(){
-  var el=null; ['home','wiki','new','edit','read','loose','tool'].forEach(function(n){ if(!$(n).hidden) el=$(n); });
+  var el=null; ['home','wiki','play','new','edit','read','loose','tool'].forEach(function(n){ if(!$(n).hidden) el=$(n); });
   if(!el) return;
   el.classList.remove('goR','goL','goF'); void el.offsetWidth; el.classList.add(DIR>0?'goR':DIR<0?'goL':'goF');
 }
@@ -938,12 +979,13 @@ function goUp(dir){   // up the vault's folders, wherever you came from
   TAB='wiki'; STACK=[{v:'wiki',dir:dir}]; show(STACK[0]);
 }
 function show(d){
-  crumbs(d);
+  PLAY.dirty(); crumbs(d);
   if(!d){
     leaveEdit();
     if(TAB==='wiki'){setView('wiki'); renderWiki({});}
     else if(TAB==='tools'){setView('tool'); renderToolsHome();}
     else if(TAB==='new'){setView('new'); renderNew();}
+    else if(TAB==='play'){setView('play'); PLAY.render();}
     else{setView('home'); renderHome();}
     window.scrollTo(0,0); arrive(); return;
   }
@@ -1201,7 +1243,7 @@ function openLink(name,key){
 }
 function linkBtn(name,shown,key){
   var ok=known(name);
-  return h('button',{type:'button',cls:'inl'+(ok?'':' miss'),text:shown.replace(/\.base$/,''),title:ok?'':'Not written yet',onclick:function(){openLink(name,key);}});
+  return h('button',{type:'button',cls:'inl k-'+PLAY.cat(name)+(ok?'':' miss'),text:shown.replace(/\.base$/,''),title:ok?'':'Not written yet',onclick:function(){openLink(name,key);}});
 }
 /* one line of text with [[links]], **bold**, *italic*, `code` and https links */
 function inline(el,text){
@@ -2418,6 +2460,707 @@ function renderRename(){
   box.appendChild(btn);
 }
 
+/* ================= play: fill the vault by walking through it ================= */
+var PLAY=(function(){
+  var PLACES=['Continent','Zone','Settlement','Landmark','Dungeon','Raid'];
+  var CATOF={Continent:'place',Zone:'place',Settlement:'place',Landmark:'place',Dungeon:'place',Raid:'place',
+    Character:'person',Companion:'person',Creature:'creature',Boss:'creature',
+    Weapon:'item','Armour Piece':'item',Accessory:'item','Consumable or Material':'item','Mount or Pet':'item','Item Set':'item',
+    Quest:'quest','Quest Chain':'quest',Campaign:'quest','World Event':'quest',
+    'Lore Entry':'lore','Historical Event':'lore',Faction:'group',Race:'group'};
+  var CATNAME={place:'Place',person:'Person',creature:'Creature',item:'Item',quest:'Quest',lore:'Lore',group:'People',rules:'Rules',other:'Page',miss:'Not written yet'};
+  var CATS=['place','person','creature','item','quest','lore','group','rules'];
+  var WORDS={npc:'Character',person:'Character',character:'Character',monster:'Creature',beast:'Creature',enemy:'Creature',mob:'Creature',
+    armor:'Armour Piece',armour:'Armour Piece',town:'Settlement',city:'Settlement',village:'Settlement',area:'Zone',region:'Zone',
+    lore:'Lore Entry',book:'Lore Entry',history:'Historical Event',event:'World Event',mount:'Mount or Pet',pet:'Mount or Pet',
+    consumable:'Consumable or Material',material:'Consumable or Material',potion:'Consumable or Material',set:'Item Set',chain:'Quest Chain',
+    kit:'Naming Kit',page:'Blank Page',place:'Landmark'};
+  /* the handful of blanks asked the moment something is made, on top of its "At a glance" */
+  var FIRST={Character:[['Lines','Greeting']],Companion:[['How the player meets them']],Settlement:[['How it feels']],Landmark:[['First-visit description']],
+    Dungeon:[['Entrance paragraph']],Raid:[['The war-room scene']],Boss:[['Entrance paragraph']],Quest:[["The giver's hook"]],Creature:[['The tell']],
+    Weapon:[['Flavour line']],'Armour Piece':[['Flavour line']],Accessory:[['Flavour line']],'Lore Entry':[['Text']],Continent:[['Geography and climate']]};
+  /* where a place's description comes from, best first */
+  var SCENE={Zone:[['At a glance','What it feels like to be here at dusk'],['Position']],Settlement:[['How it feels'],['At a glance','In one sentence']],
+    Landmark:[['First-visit description'],['At a glance','In one sentence']],Dungeon:[['Entrance paragraph'],['At a glance','Fantasy in one sentence']],
+    Raid:[['The war-room scene'],['At a glance','Fantasy in one sentence']],Continent:[['Geography and climate'],['At a glance','In one sentence (climate, power, wound)']]};
+  /* blanks asked as part of the world. {n} is the thing's name */
+  var ASKS={
+    'Zone|Name and epithet':'A signpost leans at the border of {n}. What name and epithet are carved on it?',
+    'Zone|What it feels like to be here at dusk':'Dusk settles over {n}. What does it feel like to stand here?',
+    'Zone|Central conflict':'Two sides are pulling {n} apart. Who are they, and what does each want?',
+    'Zone|The one new thing it teaches':'A traveller leaves {n} knowing one thing they did not know before. What is it?',
+    'Zone|Position':'You unroll the map. Where does {n} sit, and what lies on its borders?',
+    'Zone|Signature place':'Everyone who has been to {n} talks about one place. Which, and why?',
+    'Continent|In one sentence (climate, power, wound)':'From the deck of a ship, {n} rises out of the haze. Describe it in a sentence: its weather, who rules, what is wrong.',
+    'Continent|Capital':'All roads in {n} lead to one city. Which?',
+    'Continent|The wound':'Something is wrong with {n}. What is it?',
+    'Continent|Geography and climate':'You cross {n} from coast to coast. What land and weather do you pass through?',
+    'Settlement|In one sentence':'You come over the last rise and {n} is below you. What do you see?',
+    'Settlement|The detail repeated on every visit':'Every time you come back to {n}, the same small thing is there. What?',
+    'Settlement|The problem money cannot solve':'The people of {n} have a problem no amount of coin will fix. What is it?',
+    'Settlement|How it feels':'You walk the main street of {n}. What does it sound, smell and feel like?',
+    'Settlement|The inn':'You push open the door of the inn at {n}. What is it called, and who is behind the bar?',
+    'Landmark|In one sentence':'{n} comes into view. What is it?',
+    'Landmark|Why a player goes here':'Why would anyone make the journey to {n}?',
+    'Landmark|First-visit description':'You see {n} for the first time. Describe the moment.',
+    'Landmark|The detail that does not belong':'Something about {n} is out of place. What do you notice?',
+    'Dungeon|Fantasy in one sentence':'The way into {n} is open. What kind of place is waiting inside?',
+    'Dungeon|Why no army has solved this place':'Soldiers have tried {n} and failed. Why can an army not simply clear it?',
+    'Dungeon|The drop players farm by name':'People go back into {n} again and again for one prize. What is it?',
+    'Dungeon|Entrance paragraph':'You step through the entrance of {n}. What meets you?',
+    'Raid|Fantasy in one sentence':'The gates of {n} stand ahead. What is this place?',
+    'Raid|The war-room scene':'The night before {n}, the commanders gather round the table. What is said?',
+    'Character|Who they are in one sentence':'{n} is standing in front of you. Who are they?',
+    'Character|Want':'What does {n} want badly enough to ask a stranger for?',
+    'Character|Wound, secret, or joke':'There is something {n} does not say out loud. A wound, a secret or a joke: what is it?',
+    'Character|Greeting':'{n} looks up as you approach. What do they say?',
+    'Character|Passing remark':'You walk past {n} without stopping. What do they mutter?',
+    'Character|Look':'You take a proper look at {n}. What do you see?',
+    'Character|Where they are found':'Where would you go to find {n}, and what are they doing there?',
+    'Companion|Who they are in one image and one sentence':'{n} falls into step beside you. What is the first thing you notice?',
+    'Companion|Want':'What is {n} travelling toward?',
+    'Companion|Wound':'What does {n} carry that has not healed?',
+    'Companion|How the player meets them':'How did you and {n} first cross paths?',
+    'Creature|What it is':'Something moves ahead: {n}. What is it?',
+    'Creature|What it is doing when the player arrives':'It has not noticed you. What is {n} doing?',
+    'Creature|Its exploitable habit':'Watch {n} long enough and you spot a habit you can use. What is it?',
+    'Creature|The tell':'{n} is about to strike. What gives it away a moment before?',
+    'Boss|Who they are when no one is fighting them':'Before anyone draws a weapon: who is {n}?',
+    'Boss|What the fight tests':'What does the fight with {n} demand of you that no fight before it did?',
+    'Boss|Named drop':'{n} falls. What do you pick up from the floor?',
+    'Boss|Entrance paragraph':'You enter the chamber and {n} is there. Describe the moment.',
+    'Quest|What the player thinks they are doing':'"{n}". What do you think you are being asked to do?',
+    'Quest|What is really happening':'And what is really going on behind "{n}"?',
+    'Quest|How the world remembers it':'When "{n}" is done, what stays changed in the world?',
+    "Quest|The giver's hook":'Someone stops you with a job: "{n}". What exactly do they say?',
+    'Quest|The choice':'Near the end of "{n}" you have to choose. Between what?',
+    'Weapon|What it is':'You turn {n} over in your hands. What is it?',
+    'Weapon|Who wants it':'Who would cross a continent for {n}?',
+    'Weapon|Where it is earned':'How does {n} end up in your hands?',
+    'Weapon|Flavour line':'There is a line engraved on {n}, or a thing people say about it. What?',
+    'Lore Entry|What it is':'You find {n}. What is it: a book, a carving, a song?',
+    'Lore Entry|What it reveals':'What does {n} tell you that you did not know?',
+    'Lore Entry|Text':'You read {n}. What does it say?',
+    'Faction|Creed in one sentence':'A recruiter for {n} gives you the pitch in one sentence. What is it?',
+    'Race|Fantasy in five words':'Sum up {n} in five words.'
+  };
+  var LOG=null, HERE=store.get('rpgwiki-here',null), FOCUS=null, TRAIL=[], A=null, PIX=null, NRE=null, UI=null, WARNED={};
+
+  function catOf(t){ if(!t) return 'other'; return CATOF[t.name]||(t.single?(/^1 World/.test(t.folder||'')?'lore':'rules'):/^5 Systems/.test(t.folder||'')?'rules':'other'); }
+  function pix(){   // every name, short title and other name -> its page
+    if(PIX) return PIX; var ix={};
+    allPages().forEach(function(p){
+      if(!started(p)) return;
+      [label(p),titleOnly(p)].concat(String(p.st.aliases||'').split(',')).forEach(function(n){n=String(n).trim().toLowerCase(); if(n&&!ix[n]) ix[n]=p;});
+    });
+    return (PIX=ix);
+  }
+  function dirty(){PIX=null; NRE=null;}
+  function short(p){return titleOnly(p);}
+  function catOfName(name){
+    var k=String(name).trim().toLowerCase().replace(/\.base$/,''), p=pix()[k];
+    if(p) return catOf(BY[p.type]);
+    if(BY[name]&&BY[name].single) return catOf(BY[name]);
+    if(NOTES[k]){var t=typeForPath(NOTES[k]); return t?catOf(t):'other';}
+    return known(name)?'other':'miss';
+  }
+  function esc(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+  function nameRe(){
+    if(NRE!==null) return NRE||null;
+    var ix=pix(), names=Object.keys(ix).filter(function(n){return n.length>=3&&!/^\d+$/.test(n)&&!BY[ix[n].type].single;}).sort(function(a,b){return b.length-a.length;});
+    NRE=names.length?new RegExp('(^|[^A-Za-z0-9À-ÿ])('+names.map(esc).join('|')+')(?![A-Za-z0-9À-ÿ])','gi'):false;
+    return NRE||null;
+  }
+
+  /* ---- the world as the pages describe it ---- */
+  function propPage(p,key){
+    var v=String(p.st.props[key]||'').trim(); if(!v) return null;
+    var m=linkRe().exec(v); return pix()[(m?m[1]:v).trim().toLowerCase()]||null;
+  }
+  var WHERE=['zone','found_in','met_in','place','continent'];
+  function whereOf(p){
+    var t=BY[p.type];
+    for(var i=0;i<WHERE.length;i++){
+      var pr=t.props.filter(function(x){return x.key===WHERE[i]&&x.kind==='link';})[0]; if(!pr) continue;
+      var q=propPage(p,WHERE[i]); if(q&&q!==p&&CATOF[q.type]==='place') return q;
+    }
+    return null;
+  }
+  function inside(place){   // what says it belongs here, then what this page itself points to
+    var out=[], seen={}, up=whereOf(place); seen[place.id]=1; if(up) seen[up.id]=1;
+    allPages().forEach(function(p){ if(started(p)&&!seen[p.id]&&whereOf(p)===place){seen[p.id]=1; out.push(p);} });
+    linksOf(place).forEach(function(l){var q=pix()[l.name.toLowerCase()]; if(q&&!seen[q.id]){seen[q.id]=1; out.push(q);}});
+    return out;
+  }
+  function isPlace(p){return p&&CATOF[p.type]==='place';}
+  function roots(){return allPages().filter(function(p){return started(p)&&isPlace(p)&&!whereOf(p);});}
+  function here(){var p=HERE&&PAGES[HERE]; if(p&&started(p)&&isPlace(p)) return p; HERE=null; return null;}
+  function levelOf(p){return p.type==='Continent'?0:p.type==='Zone'?1:isPlace(p)?2:3;}
+
+  /* ---- reading a page ---- */
+  function partVal(p,sec,field){
+    var t=BY[p.type], si=secIndex(t,sec); if(si<0) return '';
+    var vals=(p.st.vals||{})[si]||{}, S=t.sections[si], out='';
+    S.parts.forEach(function(P,pi){
+      if(out) return; var v=vals[pi];
+      if(field){ if(P.t==='fields'&&P.names.indexOf(field)>=0) out=String((v||{})[field]||''); }
+      else if(P.t==='text'||P.t==='list') out=String(v||'');
+    });
+    return out.trim();
+  }
+  function gist(p){
+    var t=BY[p.type], S=t.sections[0], vals=(p.st.vals||{})[0]||{}, out='';
+    if(S) S.parts.forEach(function(P,pi){
+      if(out) return; var v=vals[pi];
+      if(P.t==='fields') P.names.forEach(function(n){ if(!out&&String((v||{})[n]||'').trim()) out=String(v[n]).trim(); });
+      else if((P.t==='text'||P.t==='list')&&String(v||'').trim()) out=String(v).trim();
+    });
+    return out;
+  }
+  function scene(p){
+    var c=SCENE[p.type]||[], out='';
+    c.forEach(function(x){ if(!out) out=partVal(p,x[0],x[1]); });
+    return out||gist(p);
+  }
+  function rowFilled(r){return (r||[]).some(function(c){return String(c||'').trim();});}
+  function blanks(p,everything){   // every unanswered question; everything: the answered ones too
+    var t=BY[p.type], s=p.st, first=[], later=[], props=[];
+    t.sections.forEach(function(S,si){
+      var vals=(s.vals||{})[si]||{}, dst=si===0?first:later, sec=S.title||t.name;
+      S.parts.forEach(function(P,pi){
+        var v=vals[pi];
+        if(P.t==='fields') P.names.forEach(function(n){var c=String((v||{})[n]||'').trim(); if(everything||!c) dst.push({p:p,k:'field',si:si,pi:pi,name:n,label:n,sec:sec,cur:c});});
+        else if(P.t==='text'||P.t==='list'){var c2=String(v||'').trim(); if(everything||!c2) dst.push({p:p,k:P.t,si:si,pi:pi,label:sec,sec:sec,cur:c2});}
+        else if(P.t==='table'){var rows=(v||[]).filter(rowFilled); if(everything||!rows.length) dst.push({p:p,k:'table',si:si,pi:pi,cols:P.cols,label:sec,sec:sec,cur:rows.length?rows.length+' rows':''});}
+      });
+    });
+    t.props.forEach(function(pr){
+      if(pr.kind==='check') return; var c=String(s.props[pr.key]||'').trim();
+      if(everything||!c) props.push({p:p,k:'prop',key:pr.key,pk:pr.kind,label:propLabel(pr.key),sec:'Facts',cur:c});
+    });
+    return first.concat(props,later);
+  }
+  function starter(p){
+    var extra=FIRST[p.type]||[];
+    return blanks(p).filter(function(q){
+      if(q.k==='prop'||q.k==='table') return false;
+      return q.si===0||extra.some(function(x){return x[0]===q.sec&&(!x[1]||x[1]===q.name);});
+    });
+  }
+  function wording(q){
+    var t=BY[q.p.type], n=short(q.p), f=ASKS[q.p.type+'|'+q.label];
+    if(f) return f.replace(/\{n\}/g,n);
+    if(q.k==='prop'){
+      if(q.key==='zone') return 'Which zone is '+n+' in?';
+      if(q.key==='continent') return 'Which continent is '+n+' on?';
+      if(q.key==='giver') return 'Who hands out "'+n+'"?';
+      if(q.key==='level_min') return 'What is the lowest level that belongs in '+n+'?';
+      if(q.key==='level_max') return 'And the highest level for '+n+'?';
+      if(q.key==='level') return 'What level is '+n+'?';
+      return n+' — '+lower(q.label)+'?';
+    }
+    if(q.k==='table') return n+' — '+lower(q.label)+'. Add one line at a time as: '+q.cols.join(' | ');
+    if(t.single) return q.sec===q.label?t.name+': '+lower(q.label)+'?':t.name+', '+lower(q.sec)+': '+lower(q.label)+'?';
+    return n+' — '+lower(q.label)+'?';
+  }
+
+  /* ---- the screen ---- */
+  function trimLog(){while(LOG.childNodes.length>400) LOG.removeChild(LOG.firstChild);}
+  function bottom(){ if(LOG) LOG.scrollTop=LOG.scrollHeight; }
+  function ent(name,shown){
+    var p=pix()[String(name).trim().toLowerCase()], cat=catOfName(name);
+    return h('button',{type:'button',cls:'ent k-'+cat,'data-name':name,text:shown||(p?short(p):name),onclick:function(e){e.stopPropagation(); tip(name,cat);}});
+  }
+  function cmdBtn(text){
+    var open=/[<…]/.test(text);
+    return h('button',{type:'button',cls:'cmd',text:text,onclick:function(e){e.stopPropagation(); if(open){UI.inp.value=text.replace(/\s*[<…].*$/,'')+' '; UI.inp.focus();} else run(text,true);}});
+  }
+  function plain(el,s){
+    if(!s) return;
+    var bits=s.split('`');   // `command` becomes a tappable command
+    bits.forEach(function(b,i){
+      if(i%2){ if(b) el.appendChild(cmdBtn(b)); return; }
+      var rx=nameRe(), last=0, m; if(!rx){ if(b) el.appendChild(document.createTextNode(b)); return; }
+      rx.lastIndex=0;
+      while((m=rx.exec(b))){
+        var at=m.index+m[1].length;
+        if(at>last) el.appendChild(document.createTextNode(b.slice(last,at)));
+        var p=pix()[m[2].toLowerCase()]; el.appendChild(ent(label(p),m[2])); last=at+m[2].length; rx.lastIndex=last;
+      }
+      if(last<b.length) el.appendChild(document.createTextNode(b.slice(last)));
+    });
+  }
+  function paint(el,text){   // [[links]] and the names of things you have made become coloured words
+    var re=linkRe(), last=0, m; text=String(text);
+    while((m=re.exec(text))){ plain(el,text.slice(last,m.index)); el.appendChild(ent(m[1].trim(),m[2]||null)); last=re.lastIndex; }
+    plain(el,text.slice(last));
+    return el;
+  }
+  function out(text,cls){var d=paint(h('div',{cls:'ln'+(cls?' '+cls:'')}),text); LOG.appendChild(d); trimLog(); bottom(); return d;}
+  function gap(){LOG.appendChild(h('div',{cls:'ln gap'}));}
+  function names(list){return list.slice().sort(function(a,b){return short(a).localeCompare(short(b));}).map(function(p){return linkTo(p);}).join(', ');}
+  function stat(text,err){ if(!UI) return; UI.stat.textContent=text||' '; UI.stat.className='pstat'+(err?' err':''); }
+  function commit(p){
+    p.copied=false; p.fresh=false; p.t=Date.now(); dirty(); savePages();
+    var r=savePage(p);
+    if(r==='ok'){indexNotes(); stat('Saved to your vault: '+label(p));}
+    else if(r==='off') stat('Kept in the app: '+label(p));
+    else if(r==='exists') stat('Kept in the app. A different note called '+label(p)+' is already in the vault, so it was not overwritten.',true);
+    else stat('Kept in the app. The vault could not be written just now.',true);
+    return r;
+  }
+  function chips(){
+    if(!UI) return; var c=UI.chips; c.textContent='';
+    var add=function(text,fn){c.appendChild(h('button',{type:'button',text:text,onclick:fn}));};
+    var go=function(t){return function(){run(t,true);};}, pre=function(t){return function(){UI.inp.value=t+' '; UI.inp.focus();};};
+    if(A&&A.mode==='ask'){
+      if(A.q[A.i].k==='table') add('done',go('done')); else add('skip',go('skip'));
+      add('stop',go('stop')); if(sample) add('ideas',go('ideas'));
+      if(A.opts) A.opts.forEach(function(o,i){add(String(i+1),go(String(i+1)));});
+    }else if(A&&A.mode==='pick'){
+      A.opts.forEach(function(o){add(lower(o),go(lower(o)));}); add('never mind',go('stop'));
+    }else if(A&&A.mode==='name'){ add('never mind',go('stop')); }
+    else{
+      add('look',go('look')); add('go …',pre('go')); add('talk …',pre('talk')); add('examine …',pre('examine')); add('new …',pre('new'));
+      add('fill',go('fill')); add('map',go('map')); if(TRAIL.length) add('back',go('back')); add('rules',go('rules')); add('help',go('help'));
+    }
+    UI.inp.placeholder=A&&A.mode==='ask'?'Your answer':A&&A.mode==='pick'?'Which kind?':A&&A.mode==='name'?'Its name':'What do you do?';
+  }
+
+  /* ---- tap a coloured word ---- */
+  function hideTip(){ if(UI&&UI.tip){UI.tip.hidden=true; UI.tip.textContent='';} }
+  function tip(name,cat){
+    var k=String(name).trim().toLowerCase(), p=pix()[k], t=p?BY[p.type]:(BY[name]&&BY[name].single?BY[name]:null), box=UI.tip; box.textContent='';
+    if(!p&&t&&t.single) p=PAGES['s:'+t.name]||null;
+    box.className='ptip k-'+cat;
+    var act=function(text,fn,primary){return h('button',{type:'button',cls:'small'+(primary?' primary':''),text:text,onclick:function(e){e.stopPropagation(); hideTip(); fn();}});};
+    var head=h('div',{cls:'headrow'},h('span',{cls:'tipkind',text:CATNAME[cat]+(t&&t.name!==CATNAME[cat]?' · '+t.name:'')}),h('button',{type:'button',cls:'tipx','aria-label':'Close',text:'✕',onclick:function(e){e.stopPropagation(); hideTip();}}));
+    box.appendChild(head);
+    box.appendChild(h('div',{cls:'tipname',text:p?(t.single?t.name:short(p)):name}));
+    var acts=h('div',{cls:'tipacts'});
+    if(p&&t&&(started(p)||t.single)){
+      var bits=[]; if(!t.single&&label(p)!==short(p)) bits.push(splitName(t,label(p)).num?label(p).split(' - ')[0]:label(p));
+      bits.push(stateOf(p)[0]); var w=whereOf(p); if(w) bits.push('in '+short(w));
+      box.appendChild(h('div',{cls:'tipmeta',text:bits.join(' · ')}));
+      var g=(isPlace(p)?scene(p):gist(p)).replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g,'$2');
+      box.appendChild(h('p',{cls:'tipgist'+(g?'':' none'),text:g?(g.length>240?g.slice(0,237)+'…':g):'Nothing written about it yet.'}));
+      var facts=h('div',{cls:'facts'});
+      t.props.forEach(function(pr){
+        var v=String(p.st.props[pr.key]||'').trim(); if(!v||pr.kind==='check'||facts.childNodes.length>=5) return;
+        var m=linkRe().exec(v), q=pix()[(m?m[1]:v).trim().toLowerCase()];
+        facts.appendChild(h('span',{cls:'fact',text:propLabel(pr.key)+': '+(q?short(q):(m?m[1]:v))}));
+      });
+      if(facts.childNodes.length) box.appendChild(facts);
+      var n=blanks(p).length; box.appendChild(h('div',{cls:'tipmeta',text:n?n+(n===1?' blank':' blanks')+' left to fill':'Every blank is filled'}));
+      var nm=t.single?t.name:label(p);
+      if(cat==='place'&&p.id!==HERE) acts.appendChild(act('Go here',function(){run('go '+nm,true);},true));
+      if(cat==='person') acts.appendChild(act('Talk',function(){run('talk '+nm,true);},true));
+      acts.appendChild(act('Examine',function(){run((t.single?'rules ':'examine ')+nm,true);},cat!=='place'&&cat!=='person'));
+      if(n&&!t.single) acts.appendChild(act('Fill blanks',function(){run('fill '+nm,true);}));
+      acts.appendChild(act('Open page',function(){openTarget(p);}));
+    }else if(t&&t.single){
+      box.appendChild(h('p',{cls:'tipgist none',text:'Not started. '+((GUIDE[t.name]||{}).about||'')}));
+      acts.appendChild(act('Start it',function(){run('rules '+t.name,true);},true));
+    }else if(cat==='miss'){
+      box.appendChild(h('p',{cls:'tipgist none',text:'You have mentioned this, but nothing is written about it yet.'}));
+      acts.appendChild(act('Make it now',function(){echo('new '+name); create(null,name);},true));
+    }else{
+      box.appendChild(h('p',{cls:'tipgist none',text:'A note in your vault.'}));
+      acts.appendChild(act('Open page',function(){openLink(name);}));
+    }
+    box.appendChild(acts); box.hidden=false;
+  }
+  function openTarget(p){ if(BY[p.type].single&&!started(p)) openSingle(p.type); else nav({v:'read',id:p.id}); }
+
+  /* ---- finding things by what you typed ---- */
+  function named(w){return String(w||'').trim().replace(/^(to|at|into|with)\s+/i,'').replace(/^["“]|["”]$/g,'').trim();}   // what you typed, as a name to keep
+  function clean(w){return named(w).replace(/^(in|on)\s+/i,'').replace(/^(the|a|an)\s+/i,'').trim();}                              // looser, for finding
+  function seek(words,filter){
+    var k=String(words).trim().toLowerCase(), ix=pix(); if(!k) return [];
+    var ex=ix[k]||ix[clean(k).toLowerCase()]; if(ex&&(!filter||filter(ex))) return [ex];
+    k=clean(k).toLowerCase(); if(!k) return [];
+    var rank={};
+    Object.keys(ix).forEach(function(n){
+      var p=ix[n]; if(filter&&!filter(p)) return;
+      var r=n.indexOf(k)===0||n.split(/\s+/).some(function(w){return w.indexOf(k)===0;})?1:n.indexOf(k)>=0?2:0;
+      if(r&&(!rank[p.id]||r<rank[p.id].r)) rank[p.id]={r:r,p:p};
+    });
+    return Object.keys(rank).map(function(i){return rank[i];}).sort(function(a,b){return a.r-b.r||label(a.p).localeCompare(label(b.p));}).map(function(x){return x.p;});
+  }
+  function one(words,filter,what){   // the single thing meant, or null after saying why not
+    var f=seek(words,filter);
+    if(f.length===1) return f[0];
+    if(f.length>1){out('More than one '+what+' fits "'+clean(words)+'": '+names(f.slice(0,8))+'. Say which.'); return null;}
+    return undefined;
+  }
+  function kinds(){return TYPES.filter(function(t){return !t.single;});}
+  function kindOf(word){
+    var k=String(word).trim().toLowerCase(); if(!k) return null;
+    var list=kinds(), hit=list.filter(function(t){return t.name.toLowerCase()===k;})[0];
+    if(hit) return hit.name;
+    if(WORDS[k]&&BY[WORDS[k]]) return WORDS[k];
+    if(k.length>3&&/s$/.test(k)) return kindOf(k.replace(/s$/,''));
+    hit=list.filter(function(t){return t.name.toLowerCase().indexOf(k)===0;})[0];
+    return hit?hit.name:null;
+  }
+
+  /* ---- describing ---- */
+  function header(p){
+    var t=BY[p.type], bits=[t.name,stateOf(p)[0]];
+    var d=h('div',{cls:'ln hd'}); d.appendChild(ent(t.single?t.name:label(p),t.single?t.name:short(p))); d.appendChild(h('span',{cls:'dim',text:'  '+bits.join(' · ')}));
+    LOG.appendChild(d);
+  }
+  function group(list,cat,title){
+    var g=list.filter(function(p){return catOf(BY[p.type])===cat;}); if(g.length) out(title+': '+names(g));
+    return g.length;
+  }
+  function look(){
+    var p=here(); gap();
+    if(!p){
+      var r=roots(); out('The world','hd');
+      if(!r.length){
+        out('Nothing is here yet. No land, no road, no name.');
+        out('Say where you are standing and it will exist: `go <a place name>`. Or start with the rules of the game: `rules`.','dim');
+      }else{
+        out('The whole map lies open in front of you.');
+        PLACES.forEach(function(k){var g=r.filter(function(x){return x.type===k;}); if(g.length) out(k+(g.length>1?'s':'')+': '+names(g));});
+        out('`go <place>` to travel. A name that does not exist yet becomes a new place.','dim');
+      }
+      bottom(); return;
+    }
+    FOCUS=p.id; header(p);
+    var s=scene(p); if(s) out(s); else out('There is no description of this place yet.','dim');
+    var all=inside(p), n=0;
+    n+=group(all,'place','Places here'); n+=group(all,'person','People'); n+=group(all,'creature','Creatures'); n+=group(all,'quest','Quests');
+    n+=group(all,'item','Things'); n+=group(all,'lore','Lore'); n+=group(all,'group','Peoples and factions'); group(all,'rules','Rules'); group(all,'other','Also');
+    if(!n) out('Nobody and nothing has been placed here yet. `talk <a name>`, `new creature`, `new quest`…','dim');
+    var up=whereOf(p); out('Ways out: '+(up?linkTo(up)+' (`out`)':'the open world (`out`)'),'dim');
+    var b=blanks(p).length; if(b) out(b+(b===1?' thing':' things')+' about '+short(p)+' still unanswered. `fill` to be asked.','dim');
+    bottom();
+  }
+  function details(p){   // everything written on a page, briefly
+    var t=BY[p.type], s=p.st, any=false, line=function(k,v){any=true; var d=h('div',{cls:'ln kvl'}); d.appendChild(h('span',{cls:'dim',text:k+': '})); paint(d,v.length>320?v.slice(0,317)+'…':v); LOG.appendChild(d);};
+    t.props.forEach(function(pr){var v=String(s.props[pr.key]||'').trim(); if(v&&pr.kind!=='check') line(propLabel(pr.key),pr.kind==='link'&&v.indexOf('[[')<0?'[['+v+']]':v);});
+    t.sections.forEach(function(S,si){
+      var vals=(s.vals||{})[si]||{};
+      S.parts.forEach(function(P,pi){
+        var v=vals[pi]; if(v==null) return;
+        if(P.t==='fields') P.names.forEach(function(n){ if(String(v[n]||'').trim()) line(n,String(v[n]).trim()); });
+        else if(P.t==='text'||P.t==='list'){ if(String(v).trim()) line(S.title||t.name,String(v).trim().replace(/\n+/g,' / ')); }
+        else if(P.t==='table'){var rows=v.filter(rowFilled); if(rows.length) line(S.title||t.name,rows.map(function(r){return r.filter(function(c){return String(c||'').trim();}).join(' — ');}).join(' / '));}
+      });
+    });
+    return any;
+  }
+  function examine(p,quiet){
+    FOCUS=p.id; gap(); header(p);
+    if(!details(p)) out('Nothing is written here yet.','dim');
+    var w=whereOf(p); if(w&&!BY[p.type].props.some(function(pr){return pr.kind==='link'&&propPage(p,pr.key)===w;})) out('Found in '+linkTo(w),'dim');
+    var b=blanks(p).length; if(b&&!quiet) out(b+(b===1?' blank':' blanks')+' left. `fill` to be asked, `open` for the full page.','dim');
+    bottom();
+  }
+  function talk(p){
+    FOCUS=p.id; gap(); header(p);
+    var g=gist(p); if(g) out(g);
+    var lk=partVal(p,'Look'); if(lk) out(lk);
+    var greet=p.type==='Character'?partVal(p,'Lines','Greeting'):partVal(p,'How the player meets them');
+    if(greet){ if(p.type==='Character'){var d=h('div',{cls:'ln say'}); d.appendChild(ent(label(p),short(p))); paint(d,': “'+greet.replace(/^["“]|["”]$/g,'')+'”'); LOG.appendChild(d);} else out(greet); }
+    var want=partVal(p,'At a glance','Want'); if(want) out('What they want: '+want,'dim');
+    var qs=allPages().filter(function(q){return q.type==='Quest'&&started(q)&&propPage(q,'giver')===p;}); if(qs.length) out('Has work for you: '+names(qs));
+    var q0=starter(p);
+    if(q0.length){ask(q0,'starter');}
+    else{var b=blanks(p).length; out((b?b+' more '+(b===1?'thing':'things')+' to learn about '+short(p)+': `fill`. ':'')+'`new quest` gives them a job to hand out.','dim'); bottom();}
+  }
+  function map(){
+    gap(); out('Map','hd');
+    var r=roots(); if(!r.length){out('The map is blank. `go <a place name>` draws the first mark on it.','dim'); return;}
+    var seen={}, walk=function(p,depth){
+      if(seen[p.id]) return; seen[p.id]=1;
+      var d=h('div',{cls:'ln'}); d.appendChild(document.createTextNode(new Array(depth+1).join('   ')+(depth?'└ ':''))); d.appendChild(ent(label(p),short(p)));
+      d.appendChild(h('span',{cls:'dim',text:'  '+lower(p.type)+(p.id===HERE?'  ◂ you are here':'')})); LOG.appendChild(d);
+      inside(p).filter(isPlace).filter(function(c){return whereOf(c)===p;}).sort(function(a,b){return levelOf(a)-levelOf(b)||label(a).localeCompare(label(b));}).forEach(function(c){walk(c,depth+1);});
+    };
+    r.sort(function(a,b){return levelOf(a)-levelOf(b)||label(a).localeCompare(label(b));}).forEach(function(p){walk(p,0);});
+    bottom();
+  }
+  function listRules(){
+    gap(); out('The rules of the game','hd');
+    var groups={}; TYPES.forEach(function(t){ if(t.single){var g=showName(t.folder||'')||'The game'; (groups[g]=groups[g]||[]).push(t);} });
+    Object.keys(groups).forEach(function(g){
+      var d=h('div',{cls:'ln'}); d.appendChild(h('span',{cls:'dim',text:g+': '}));
+      groups[g].forEach(function(t,i){ if(i) d.appendChild(document.createTextNode(' · ')); d.appendChild(ent(t.name,t.name)); var p=PAGES['s:'+t.name]; if(p&&started(p)) d.appendChild(h('span',{cls:'dim',text:blanks(p).length?' ◐':' ●'})); });
+      LOG.appendChild(d);
+    });
+    out('`rules <name>` to read one and be asked its blanks, for example `rules combat`. ● finished, ◐ started.','dim'); bottom();
+  }
+  function help(){
+    gap(); out('How this works','hd');
+    out('You walk through your own world. What is written shows up as the world; what is blank gets asked as you go. Every answer lands in the same pages as the forms'+(vaultOn()?' and the same notes in your vault.':'.'));
+    [['look','see where you are and who is here'],['go <place>','travel. A place that does not exist is made when you arrive'],['out','step back out to the place this one is in'],['back','return to where you just were'],
+     ['talk <name>','meet someone. A name nobody has is a new character'],['examine <thing>','read anything. Something unknown can be made on the spot'],
+     ['new <kind> <name>','make anything: `new quest`, `new creature`, `new weapon`, `new faction`…'],['fill','be asked the blanks of whatever you last looked at'],
+     ['change <word>','answer one question again, for example `change greeting`'],['rules <name>','the systems: `rules combat`, `rules levelling`'],
+     ['list <kind>','everything of one kind: `list quests`'],['map','every place, nested'],['open','the full wiki page of what you last looked at'],['clear','wipe the screen (nothing is deleted)']
+    ].forEach(function(r){out('`'+r[0]+'`  '+r[1]);});
+    out('While you are being asked something: type the answer, or `skip`, `stop`'+(sample?', or `ideas` for three suggestions.':'.'),'dim');
+    var d=h('div',{cls:'ln'}); d.appendChild(document.createTextNode('Colours: '));
+    CATS.forEach(function(c,i){ if(i) d.appendChild(document.createTextNode(' · ')); d.appendChild(h('span',{cls:'ent k-'+c,text:lower(CATNAME[c])})); });
+    d.appendChild(document.createTextNode(' · ')); d.appendChild(h('span',{cls:'ent k-miss',text:'not written yet'})); LOG.appendChild(d);
+    out('Tap any coloured word to see what it is and what you can do with it.','dim'); bottom();
+  }
+
+  /* ---- being asked ---- */
+  function ask(queue,why,after){
+    queue=queue.filter(Boolean); if(!queue.length){ if(after) after(); return; }
+    A={mode:'ask',q:queue,i:0,why:why,after:after,n:0}; show();
+  }
+  function show(){
+    var q=A.q[A.i]; A.opts=null; FOCUS=q.p.id; gap();
+    out(wording(q),'ask');
+    var t=BY[q.p.type], tp=tipFor(t,q.k==='prop'?q.key:q.label)||(q.k!=='field'&&q.k!=='prop'?tipFor(t,q.sec):''); if(tp) out(tp,'dim');
+    if(q.cur&&q.k!=='table') out('Now: '+q.cur,'dim');
+    if(q.k==='prop'&&q.pk==='link') out('Type a name. One that does not exist yet is remembered as a loose end.','dim');
+    if(q.k==='list') out('Several? Separate them with ;','dim');
+    out((A.q.length>1?(A.i+1)+' of '+A.q.length+' · ':'')+(q.k==='table'?'`done` when there are no more lines':'`skip`')+' · `stop`'+(sample?' · `ideas`':''),'dim');
+    chips(); bottom();
+  }
+  function next(){
+    A.i++;
+    if(A.i<A.q.length) return show();
+    var a=A, p=a.q[a.q.length-1].p; A=null; chips();
+    if(a.after) return a.after();
+    var b=blanks(p).length; gap();
+    out((a.n?'Written down. ':'')+(b?b+' more '+(b===1?'blank':'blanks')+' on '+linkTo(p)+' whenever you want them: `fill`.':linkTo(p)+' has no blanks left.'),'dim'); bottom();
+  }
+  function put(q,text){
+    var p=q.p, s=p.st; s.vals=s.vals||{};
+    if(q.k==='field'){var v=(s.vals[q.si]=s.vals[q.si]||{}); (v[q.pi]=v[q.pi]||{})[q.name]=text;}
+    else if(q.k==='text') (s.vals[q.si]=s.vals[q.si]||{})[q.pi]=text;
+    else if(q.k==='list') (s.vals[q.si]=s.vals[q.si]||{})[q.pi]=text.split(/\s*;\s*|\n/).map(function(x){return x.replace(/^[-*]\s*/,'').trim();}).filter(Boolean).join('\n');
+    else if(q.k==='table'){
+      var vv=(s.vals[q.si]=s.vals[q.si]||{}), rows=(vv[q.pi]||[]).filter(rowFilled), r=text.split('|').map(function(c){return c.trim();});
+      while(r.length<q.cols.length) r.push(''); if(r.length>q.cols.length) r=r.slice(0,q.cols.length-1).concat([r.slice(q.cols.length-1).join(' | ')]);
+      rows.push(r); vv[q.pi]=rows;
+    }else if(q.k==='prop'){
+      if(q.pk==='link'){var hit=seek(text)[0], ex=pix()[clean(text).toLowerCase()]; s.props[q.key]=ex?label(ex):(hit&&seek(text).length===1?label(hit):text.replace(/^\[\[|\]\]$/g,''));}
+      else s.props[q.key]=text;
+    }
+    A.n++; commit(p);
+  }
+  function ideas(){
+    var q=A.q[A.i];
+    if(!sample){out('Ideas are not switched on here.','dim'); return;}
+    var p=q.p, t=BY[p.type], ctx=[], hp=here();
+    ['Game Overview','World Overview','Magic'].forEach(function(nm){var s=PAGES['s:'+nm]; if(s&&s!==p){var x=summary(BY[nm],s.st,1500); if(x) ctx.push('['+nm+']\n'+x);}});
+    if(hp&&hp!==p){var hs=summary(BY[hp.type],hp.st,1200); if(hs) ctx.push('['+hp.type+': '+label(hp)+']\n'+hs);}
+    var wait=out('Thinking of a few options…','dim');
+    var prompt='You are helping one person design their own single-player text-based RPG. They are stuck on one blank in their design notes and want options to react to.\n\n'
+      +'THEIR GAME SO FAR:\n'+(ctx.join('\n\n').slice(0,6000)||'Nothing written yet. Offer varied directions.')+'\n\n'
+      +'THE PAGE THEY ARE WRITING: '+t.name+(t.single?'':' called "'+short(p)+'"')+'\nALREADY ON THIS PAGE:\n'+(summary(t,p.st,2000)||'Nothing yet.')+'\n\n'
+      +'THE BLANK: '+q.sec+(q.label!==q.sec?' — '+q.label:'')+'\nIt was asked as: '+wording(q)+'\n\n'
+      +'Give exactly 3 different options for this blank, one per line. Each under 30 words, concrete, and consistent with everything above. Invent original names; never borrow from existing games, books or films. No numbering, no bullets, no preamble, no commentary.';
+    sample(prompt,{modelTier:'quick',cache:false}).then(function(r){
+      if(wait.parentNode) wait.parentNode.removeChild(wait);
+      if(!A||A.q[A.i]!==q) return;
+      var opts=String((r&&r.text)||'').split('\n').map(function(x){return x.replace(/^[\s\-*•\d.)]+/,'').trim();}).filter(Boolean).slice(0,3);
+      if(!opts.length){out('No ideas came back. Try again in a moment.','dim'); return;}
+      A.opts=opts;
+      opts.forEach(function(o,i){var d=h('div',{cls:'ln opt'}); d.appendChild(h('button',{type:'button',cls:'cmd',text:String(i+1),onclick:function(){run(String(i+1),true);}})); d.appendChild(document.createTextNode(' '+o)); LOG.appendChild(d);});
+      out('Type a number to take one, or write your own.','dim'); chips(); bottom();
+    },function(e){
+      if(wait.parentNode) wait.parentNode.removeChild(wait);
+      if(e&&e.code==='not_granted') sample=null;
+      out('Ideas are not available right now.','dim'); chips();
+    });
+  }
+  function answering(text){
+    var low=text.toLowerCase(), q;
+    if(A.mode==='pick'){
+      if(!text||/^(stop|no|cancel|never mind|nevermind)$/.test(low)){A=null; chips(); out('Left as it was.','dim'); return;}
+      var n=parseInt(text,10), k=(n>=1&&n<=A.opts.length)?A.opts[n-1]:kindOf(text);
+      if(!k||BY[k].single){out('That is not a kind of page I know. Tap one below, or `stop`.','dim'); return;}
+      var then=A.then; A=null; chips(); return then(k);
+    }
+    if(A.mode==='name'){
+      if(!text||/^(stop|cancel|never mind|nevermind)$/.test(low)){A=null; chips(); out('Nothing made.','dim'); return;}
+      var th=A.then; A=null; chips(); return th(text);
+    }
+    q=A.q[A.i];
+    if(low==='stop'){var p=q.p, did=A.n; A=null; chips(); gap(); out((did?'Written down. ':'')+'Stopped. `fill` picks up where you left off with '+linkTo(p)+'.','dim'); return;}
+    if(low==='ideas') return ideas();
+    if(q.k==='table'){ if(!text||low==='done'||low==='skip') return next(); put(q,text); out('Line added. Another, or `done`.','dim'); return; }
+    if(!text||low==='skip') return next();
+    if(A.opts&&/^[1-3]$/.test(text)&&A.opts[parseInt(text,10)-1]) text=A.opts[parseInt(text,10)-1];
+    put(q,text); next();
+  }
+
+  /* ---- making things ---- */
+  function infer(kind,focus){
+    var t=BY[kind], H=here(), props={};
+    var zone=H?(H.type==='Zone'?H:propPage(H,'zone')):null, cont=H?(H.type==='Continent'?H:zone?propPage(zone,'continent'):null):null;
+    t.props.forEach(function(pr){
+      if(pr.kind!=='link') return;
+      if(pr.key==='zone'&&zone) props.zone=label(zone);
+      else if(pr.key==='continent'&&cont) props.continent=label(cont);
+      else if(pr.key==='found_in'&&H&&(kind!=='Boss'||H.type==='Dungeon'||H.type==='Raid')) props.found_in=label(H);
+      else if((pr.key==='met_in'||pr.key==='place')&&H) props[pr.key]=label(H);
+      else if(pr.key==='giver'&&focus&&CATOF[focus.type]==='person') props.giver=label(focus);
+    });
+    return props;
+  }
+  function addHere(place,p){   // a place with no slot for this kind of thing still remembers it
+    var s=place.st, link=linkTo(p);
+    if(place.type==='Settlement'&&CATOF[p.type]==='person'){
+      var si=secIndex(BY.Settlement,'Who and what is here'), v=(s.vals[si]=s.vals[si]||{}); v[0]=(v[0]||[]).filter(rowFilled); v[0].push(['',link,'']);
+    }else{
+      var ex=String(s.extra||'');
+      s.extra=/^## Found here\s*$/m.test(ex)?ex.replace(/^## Found here\s*$/m,'## Found here\n- '+link):(ex.trim()?ex.replace(/\s+$/,'')+'\n\n':'')+'## Found here\n- '+link;
+    }
+    commit(place);
+  }
+  function suggest(){var H=here(); return !H?['Zone','Continent','Settlement','Landmark','Dungeon','Raid']:H.type==='Continent'?['Zone','Settlement','Landmark','Dungeon','Raid','Continent']:['Settlement','Landmark','Dungeon','Zone','Raid','Continent'];}
+  function pick(question,opts,then){A={mode:'pick',opts:opts,then:then}; gap(); out(question,'ask'); out('Tap one below, or type any kind of page ('+kinds().length+' kinds; `stop` to leave it).','dim'); chips(); bottom();}
+  function create(kind,name,note){
+    name=String(name||'').trim().replace(/^["“]|["”]$/g,'');
+    if(!kind) return pick('What is '+(name||'it')+'?',['Creature','Character','Weapon','Armour Piece','Accessory','Consumable or Material','Landmark','Quest','Lore Entry','Faction','Boss'],function(k){create(k,name,note);});
+    var t=BY[kind];
+    if(!name){A={mode:'name',then:function(n){create(kind,n,note);}}; gap(); out('A new '+kind.toLowerCase()+'. What is it called?','ask'); chips(); bottom(); return;}
+    var ex=pix()[name.toLowerCase()]; if(ex){out(linkTo(ex)+' already exists.','dim'); return isPlace(ex)?move(ex):examine(ex);}
+    var focus=FOCUS&&PAGES[FOCUS], H=here(), p=makePage(kind,{name:name,props:infer(kind,focus)});
+    commit(p);
+    if(H&&levelOf(p)>levelOf(H)&&whereOf(p)!==H) addHere(H,p);
+    gap(); out('✦ '+(note||'New '+kind.toLowerCase())+': '+linkTo(p)+(label(p)!==short(p)?'  ('+label(p).split(' - ')[0]+')':''),'ok');
+    var made=[]; Object.keys(p.st.props).forEach(function(k){var q=propPage(p,k); if(q) made.push(propLabel(k).toLowerCase()+' '+linkTo(q));}); if(made.length) out('Filled in for you: '+made.join(', ')+'.','dim');
+    FOCUS=p.id;
+    if(isPlace(p)){ if(HERE) TRAIL.push(HERE); HERE=p.id; store.set('rpgwiki-here',HERE); out('You walk until the map runs out, and '+short(p)+' is there because you say so.'); }
+    var q0=starter(p);
+    ask(q0,'starter',function(){
+      var b=blanks(p).length; gap();
+      out(linkTo(p)+' is in your wiki now. '+(b?b+' more blanks whenever you want them: `fill`.':''),'dim');
+      if(isPlace(p)) out('`look` to see it. `talk <name>`, `new creature` or `new quest` to start filling it with life.','dim');
+      bottom();
+    });
+  }
+  function move(p){ if(HERE&&HERE!==p.id) TRAIL.push(HERE); if(TRAIL.length>30) TRAIL.shift(); HERE=p.id; store.set('rpgwiki-here',HERE); look(); }
+
+  /* ---- commands ---- */
+  function echo(text){LOG.appendChild(h('div',{cls:'ln you',text:'> '+text})); bottom();}
+  function target(arg,what){   // the page a command is about: named, or the last one looked at
+    if(arg){var p=one(arg,null,what||'thing'); if(p===undefined) out('Nothing called "'+clean(arg)+'" yet.','dim'); return p||null;}
+    var f=(FOCUS&&PAGES[FOCUS])||here(); if(!f) out('Nothing is in front of you. `look`, or `examine <something>`.','dim'); return f||null;
+  }
+  function single(arg){
+    var k=clean(arg).toLowerCase(), list=TYPES.filter(function(t){return t.single;});
+    return list.filter(function(t){return t.name.toLowerCase()===k;})[0]||list.filter(function(t){return t.name.toLowerCase().indexOf(k)===0;})[0]||list.filter(function(t){return t.name.toLowerCase().indexOf(k)>=0;})[0]||null;
+  }
+  function command(text){
+    var m=/^(\S+)\s*([\s\S]*)$/.exec(text), verb=m[1].toLowerCase(), arg=m[2].trim(), p, t;
+    if(/^(look|l)$/.test(verb)&&!arg) return look();
+    if(/^(help|\?|commands)$/.test(verb)) return help();
+    if(verb==='map') return map();
+    if(verb==='clear'){LOG.textContent=''; return out('The screen is clear. Nothing was deleted.','dim');}
+    if(/^(out|up|leave|exit)$/.test(verb)&&!arg){p=here(); if(!p) return out('You are already looking at the whole world.','dim'); var up=whereOf(p); if(up) return move(up); TRAIL.push(HERE); HERE=null; store.set('rpgwiki-here',null); return look();}
+    if(verb==='back'&&!arg){ if(!TRAIL.length) return out('There is nowhere to go back to yet.','dim'); var id=TRAIL.pop(); HERE=PAGES[id]?id:null; store.set('rpgwiki-here',HERE); return look(); }
+    if(/^(go|goto|enter|walk|travel|visit|n|north|s|south|e|east|w|west)$/.test(verb)){
+      if(!arg||/^(n|north|s|south|e|east|w|west)$/.test(verb)) return out('Go where? Places here have names, not compass points: `go <place>`.','dim');
+      p=one(arg,isPlace,'place'); if(p===null) return; if(p) return move(p);
+      var other=seek(arg)[0];
+      if(other&&pix()[clean(arg).toLowerCase()]===other) return out(linkTo(other)+' is not a place you can walk into. Try `examine '+short(other)+'`.','dim');
+      var nm=named(arg); return pick('There is no place called '+titleCase(nm)+' yet. What kind of place is it?',suggest(),function(k){create(k,nm,'New '+k.toLowerCase());});
+    }
+    if(/^(talk|speak|greet|ask|meet)$/.test(verb)){
+      if(!arg) return out('Talk to whom? `talk <name>`. A name nobody has yet becomes a new character.','dim');
+      p=one(arg,function(x){return CATOF[x.type]==='person';},'person'); if(p===null) return; if(p) return talk(p);
+      var o2=pix()[clean(arg).toLowerCase()]; if(o2) return out(linkTo(o2)+' does not talk back. Try `examine '+short(o2)+'`.','dim');
+      return create('Character',named(arg),'Someone new steps out of the crowd');
+    }
+    if(/^(examine|x|inspect|read|look)$/.test(verb)){
+      if(!arg){p=target(''); return p&&examine(p);}
+      p=one(arg,null,'thing'); if(p===null) return; if(p) return examine(p);
+      t=single(arg); if(t&&clean(arg).length>3) return rules(t);
+      return create(null,named(arg));
+    }
+    if(/^(new|make|create|add)$/.test(verb)){
+      if(!arg) return pick('Make what?',['Zone','Settlement','Character','Creature','Quest','Weapon','Dungeon','Boss','Landmark','Faction','Lore Entry'],function(k){create(k,'');});
+      var w=arg.split(/\s+/), kind=null, rest='';
+      for(var n=Math.min(4,w.length);n>=1&&!kind;n--){var k=kindOf(w.slice(0,n).join(' ')); if(k&&(n>1||!BY[k].single)){kind=k; rest=w.slice(n).join(' ');}}
+      if(kind) return create(kind,rest.replace(/^(called|named)\s+/i,''));
+      return create(null,arg);
+    }
+    if(/^(fill|more|continue)$/.test(verb)){
+      p=target(arg); if(!p) return;
+      var q=blanks(p); if(!q.length) return out(linkTo(p)+' has no blanks left. `change <word>` to answer something again.','dim');
+      return ask(q,'fill');
+    }
+    if(/^(change|edit|redo|set)$/.test(verb)){
+      if(!arg) return out('Change what? Use a word from the question, for example `change greeting`.','dim');
+      p=(FOCUS&&PAGES[FOCUS])||here(); if(!p) return out('Look at something first.','dim');
+      var k2=arg.toLowerCase(), hit=blanks(p,true).filter(function(x){return x.label.toLowerCase().indexOf(k2)>=0||(x.key||'').replace(/_/g,' ').indexOf(k2)>=0;})[0]||blanks(p,true).filter(function(x){return x.sec.toLowerCase().indexOf(k2)>=0;})[0];
+      if(!hit) return out('Nothing on '+linkTo(p)+' is called that. `examine` shows what is there.','dim');
+      if(hit.k==='table') return out('Tables are easier to change on the page itself: `open`.','dim');
+      return ask([hit],'change');
+    }
+    if(/^(rules?|systems?)$/.test(verb)){ if(!arg) return listRules(); t=single(arg); if(!t) return out('No rule page is called that. `rules` lists them.','dim'); return rules(t); }
+    if(/^(list|all)$/.test(verb)||(/^(quests|people|places|creatures|items|lore)$/.test(verb)&&!arg)){
+      var word=(arg||verb).toLowerCase().replace(/^all\s+/,''), cat={quests:'quest',people:'person',places:'place',creatures:'creature',items:'item',lore:'lore',things:'item',factions:'group'}[word], kn=kindOf(word);
+      var list=allPages().filter(function(x){return started(x)&&!BY[x.type].single&&(kn?x.type===kn:cat?catOf(BY[x.type])===cat:false);});
+      if(!kn&&!cat) return out('List what? For example `list quests`, `list characters`, `list places`.','dim');
+      gap(); out((kn||CATNAME[cat])+' ('+list.length+')','hd');
+      return out(list.length?names(list.sort(function(a,b){return label(a).localeCompare(label(b));})):'None yet. `new '+lower(kn||word.replace(/s$/,''))+'` makes the first.',list.length?'':'dim');
+    }
+    if(verb==='open'){ p=target(arg); if(p) openTarget(p); return; }
+    /* just a name: go there, talk to them, or look at it */
+    p=seek(text); if(p.length===1||(p.length&&pix()[text.toLowerCase()])){p=p[0]; return isPlace(p)?move(p):CATOF[p.type]==='person'?talk(p):examine(p);}
+    if(p.length>1) return out('Which one? '+names(p.slice(0,8)));
+    out('I do not know how to "'+text+'". `help` lists what works here.','dim');
+  }
+  function rules(t){
+    var p=rulePage(t.name); examine(p,true);
+    var q=blanks(p);
+    if(!q.length) return out(t.name+' is fully written. `change <word>` to answer something again, `open` for the page.','dim');
+    var g=GUIDE[t.name]; if(g&&g.about&&!started(p)) out(g.about,'dim');
+    ask(q,'fill');
+  }
+  function run(text,fromTap){
+    text=String(text||'').replace(/\s+$/,'').replace(/^\s+/,''); hideTip(); dirty();
+    if(!text&&!A) return;
+    echo(text||'(skip)');
+    try{ if(A) answering(text); else command(text); }
+    catch(e){ A=null; out('Something went wrong with that one: '+(e&&e.message||e),'warn'); }
+    chips(); bottom();
+    if(!fromTap&&UI) UI.inp.focus();
+  }
+
+  function fit(){   // the console takes exactly the room left on screen
+    if(!UI||$('play').hidden) return;
+    LOG.style.height='120px';
+    var extra=window.innerHeight-document.body.offsetHeight;
+    LOG.style.height=Math.max(160,120+extra)+'px'; bottom();
+  }
+  function render(){
+    var box=$('play'); dirty();
+    if(!UI){
+      LOG=h('div',{cls:'plog',id:'plog',role:'log','aria-live':'polite'});
+      var inp=h('textarea',{id:'pin',rows:'1',autocomplete:'off',autocapitalize:'off',spellcheck:'false','aria-label':'Type a command or an answer',placeholder:'What do you do?'});
+      inp.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault(); var v=inp.value; inp.value=''; inp.style.height=''; run(v);} });
+      inp.addEventListener('input',function(){inp.style.height=''; inp.style.height=Math.min(120,inp.scrollHeight)+'px';});
+      var send=h('button',{type:'button',cls:'primary',id:'psend',text:'Send',onclick:function(){var v=inp.value; inp.value=''; inp.style.height=''; run(v,true);}});
+      UI={inp:inp,chips:h('div',{cls:'pchips',id:'pchips'}),stat:h('p',{cls:'pstat',id:'pstat',text:' '}),tip:h('div',{cls:'ptip',id:'ptip',hidden:'hidden'})};
+      var bar=h('div',{cls:'pbar'},UI.tip,UI.chips,h('div',{cls:'pline'},h('span',{cls:'pcaret','aria-hidden':'true',text:'>'}),inp,send),UI.stat);
+      box.appendChild(LOG); box.appendChild(bar);
+      LOG.addEventListener('click',hideTip);
+      window.addEventListener('resize',fit);
+      out('RPG WIKI · PLAY','hd');
+      out('This is your world, played as a text adventure so that playing it writes it. Wherever you walk, the page gets filled in.');
+      out('`look` · `go <place>` · `talk <name>` · `examine <thing>` · `new <kind>` · `rules` · `help`','dim');
+      out('Coloured words are things in your world. Tap one to see what it is.','dim');
+      look();
+    }
+    chips(); fit(); setTimeout(fit,60);
+  }
+  return {render:render,cat:catOfName,dirty:dirty,run:run,fit:fit};
+})();
+
 /* ================= ideas from Claude ================= */
 function summary(t,s,cap){
   var out=[];
@@ -2738,7 +3481,7 @@ function doCopy(){
 $('back').addEventListener('click',goBack);
 $('tipsbtn').addEventListener('click',function(){store.set('rpgwiki-tips',!tipsOn()); renderStep(true);});
 $('q').addEventListener('input',function(){renderWiki({});});
-['build','wiki','new','tools'].forEach(function(n){$('tab-'+n).addEventListener('click',function(){setTab(n);});});
+['build','wiki','play','new','tools'].forEach(function(n){$('tab-'+n).addEventListener('click',function(){setTab(n);});});
 $('kq').addEventListener('input',renderNew);
 $('prev').addEventListener('click',function(){
   var v=FLOW[pos];
