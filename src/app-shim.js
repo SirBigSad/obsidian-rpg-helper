@@ -7,6 +7,7 @@
    It also adds one thing Claude cannot offer: reading and writing your Obsidian vault folder directly. */
 (function(){
   if(window.claude&&typeof window.claude.use==='function') return;   // running on Claude: nothing to add
+  window.__build='__BUILD__';   // replaced with the build number when the APK is made
   var A=window.Android||null, KEY='rpgwiki-apikey', MODEL='claude-haiku-5-5';
 
   if(A&&A.copyText){

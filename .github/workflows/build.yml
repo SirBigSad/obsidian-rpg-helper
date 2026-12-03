@@ -32,6 +32,7 @@ jobs:
           J=$P/java/com/sirbigsad/rpgwikibuilder
           mkdir -p $J $P/assets
           cp rpg-wiki-builder.html $P/assets/index.html
+          sed -i "s/__BUILD__/${GITHUB_RUN_NUMBER}/" $P/assets/index.html
           cp android/release.p12 android/app/release.p12
           cp -r android/icons/. $P/res/
           cat > android/settings.gradle <<'EOF2'
@@ -307,8 +308,7 @@ jobs:
                           String name = c.getString(1);
                           if (name == null || name.startsWith(".")) continue;
                           if (Document.MIME_TYPE_DIR.equals(c.getString(2))) {
-                              if (depth == 0 && name.equalsIgnoreCase("Meta")) continue;
-                              walk(t, c.getString(0), prefix + name + "/", depth + 1, out);
+                                  walk(t, c.getString(0), prefix + name + "/", depth + 1, out);
                           } else if (name.toLowerCase().endsWith(".md")) out.put(prefix + name);
                       }
                   } catch (Exception e) {}
