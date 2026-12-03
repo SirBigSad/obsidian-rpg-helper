@@ -222,7 +222,7 @@ td{font-variant-numeric:tabular-nums}
     <button type="button" id="tab-build">Home</button>
     <button type="button" id="tab-wiki">Wiki</button>
     <button type="button" id="tab-new">＋ New</button>
-    <button type="button" id="tab-loose">Loose ends <span class="pill mid" id="loosecount" hidden></span></button>
+    <button type="button" id="tab-tools">Tools <span class="pill mid" id="loosecount" hidden></span></button>
   </nav>
 </main>
 
@@ -683,8 +683,8 @@ function restoreBackup(text){
   try{
     var o=JSON.parse(text); if(!o||o.app!=='rpg-wiki-builder'||!o.pages) throw 0;
     Object.keys(o.pages).forEach(function(k){var p=o.pages[k]; if(p&&BY[p.type]&&p.st){p.id=k; PAGES[k]=p; n++;}});
-  }catch(e){homeNote='That file is not a backup from this app.'; renderHome(); return;}
-  savePages(); homeNote='Restored '+n+(n===1?' page.':' pages.'); renderHome();
+  }catch(e){toolNote='That file is not a backup from this app.'; show(null); return;}
+  savePages(); toolNote='Restored '+n+(n===1?' page.':' pages.'); show(null);
 }
 
 /* ================= the map ================= */
@@ -693,19 +693,21 @@ var STACK=[], TAB=store.get('rpgwiki-tab','build');
 function setView(v){
   ['home','wiki','new','edit','read','loose','tool'].forEach(function(n){$(n).hidden=(n!==v);});
   $('tabs').hidden=(v==='edit');
-  ['build','wiki','new','loose'].forEach(function(n){$('tab-'+n).className=(n===TAB?'on':'');});
+  ['build','wiki','new','tools'].forEach(function(n){$('tab-'+n).className=(n===TAB?'on':'');});
   $('back').textContent='‹ '+backLabel();
   var le=looseEnds(), c=le.missing.length+le.gaps.length+le.levels.length, lc=$('loosecount');
   lc.hidden=!c; lc.textContent=String(c);
 }
 function setTab(t){DIR=0; TAB=t; store.set('rpgwiki-tab',t==='new'?'build':t); STACK=[]; show(null);}
-var TABNAME={build:'Home',wiki:'Wiki','new':'New page',loose:'Loose ends'};
+var TABNAME={build:'Home',wiki:'Wiki','new':'New page',tools:'Tools'};
+if(TAB==='loose') TAB='tools';
 function backLabel(){   // says where Back goes
   var d=STACK[STACK.length-2];
   if(!d) return TABNAME[TAB];
   if(d.v==='read'||d.v==='edit') return PAGES[d.id]?label(PAGES[d.id]):'Back';
   if(d.v==='note') return baseName(d.path);
   if(d.v==='wiki') return d.dir?showName(d.dir):'Wiki';
+  if(d.v==='export') return 'Export for the game';
   if(d.v==='tool') return d.id?TOOLS.filter(function(t){return t[0]===d.id;})[0][1]:'Number tools';
   return 'Back';
 }
@@ -775,7 +777,7 @@ function show(d){
   if(!d){
     leaveEdit();
     if(TAB==='wiki'){setView('wiki'); renderWiki({});}
-    else if(TAB==='loose'){setView('loose'); renderLoose();}
+    else if(TAB==='tools'){setView('tool'); renderToolsHome();}
     else if(TAB==='new'){setView('new'); renderNew();}
     else{setView('home'); renderHome();}
     window.scrollTo(0,0); arrive(); return;
@@ -788,6 +790,7 @@ function show(d){
   else if(d.v==='loose'){setView('loose'); renderLoose();}
   else if(d.v==='make'){setView('loose'); renderMake(d);}
   else if(d.v==='tool'){setView('tool'); renderTool(d);}
+  else if(d.v==='export'){setView('tool'); renderExport();}
   window.scrollTo(0,0); arrive();
 }
 function nav(d){
@@ -912,18 +915,34 @@ function renderHome(){
     box.appendChild(oc);
   }
 
-  box.appendChild(h('button',{type:'button',cls:'item',id:'opentools',onclick:function(){nav({v:'tool'});}},
-    h('span',{cls:'grow',text:'Number tools'}),h('span',{cls:'pill',text:'5'})));
+  box.appendChild(h('p',{cls:'hint',text:'Number tools, the game export, loose ends, page names and backup are on the Tools tab.'}));
+  if(/^\d+$/.test(String(window.__build||''))) box.appendChild(h('p',{cls:'buildtag',text:'Build '+window.__build}));
+}
+var toolNote='';
+function renderToolsHome(){   // the Tools tab: everything that is not reading or writing a page
+  var box=$('toolbody'); box.textContent='';
+  box.appendChild(h('div',{cls:'stack',style:'gap:4px'},h('h1',{cls:'wtitle',text:'Tools'}),h('p',{cls:'hint',text:'Check the world for gaps, work out the game\'s numbers, and get everything out as data.'})));
+  var row=function(id,title,sub,pill,fn,attr){
+    var g=h('span',{cls:'grow'}); g.appendChild(document.createTextNode(title)); var sn=h('span',{cls:'hint',text:sub}); sn.style.display='block'; g.appendChild(sn);
+    var b=h('button',{type:'button',cls:'item',id:id,onclick:fn},g,pill!=null?h('span',{cls:'pill'+(attr==='warn'&&pill!=='0'?' mid':''),text:pill}):null);
+    if(attr&&attr!=='warn') b.setAttribute('data-tool',attr); return b;
+  };
+  var le=looseEnds(), n=le.missing.length+le.gaps.length+le.levels.length;
+  box.appendChild(h('section',{cls:'card'},h('h2',{text:'Your world'}),
+    row('openloose','Loose ends','Names with no page yet, gaps, and level ranges no zone covers.',String(n),function(){nav({v:'loose'});},'warn'),
+    row('openexport','Export for the game','Every page as data a game can load.',allPages().filter(started).length+' pages',function(){nav({v:'export'});})));
+  var nc=h('section',{cls:'card'},h('h2',{text:'Game numbers'}));
+  TOOLS.forEach(function(t){nc.appendChild(row(null,t[1],t[2],null,function(){nav({v:'tool',id:t[0]});},t[0]));});
+  box.appendChild(nc);
   box.appendChild(namingBox());
   box.appendChild(backupBox());
-  if(/^\d+$/.test(String(window.__build||''))) box.appendChild(h('p',{cls:'buildtag',text:'Build '+window.__build}));
 }
 function backupBox(){
   var body=h('div',{cls:'secbody'},
-    h('p',{cls:'hint',text:(!vault&&homeNote)?homeNote:'Pages you start are kept on this device only until they are in your vault. A backup is one file with all of them.'}));
+    h('p',{cls:'hint',text:toolNote?toolNote:'Pages you start are kept on this device only until they are in your vault. A backup is one file with all of them.'}));
   body.appendChild(h('button',{type:'button',text:downloads?'Save a backup file':'Copy a backup',onclick:function(){
-    var done=function(){homeNote=downloads?'Backup saved.':'Backup copied. Paste it somewhere safe.'; homeOpen.backup=true; renderHome();};
-    var fail=function(){homeNote='The backup was not saved.'; homeOpen.backup=true; renderHome();};
+    var done=function(){toolNote=downloads?'Backup saved.':'Backup copied. Paste it somewhere safe.'; homeOpen.backup=true; show(null);};
+    var fail=function(){toolNote='The backup was not saved.'; homeOpen.backup=true; show(null);};
     if(downloads) downloads.save({filename:'rpg-wiki-backup.json',data:backupText()}).then(done,fail);
     else if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(backupText()).then(done,fail); else fail();
   }}));
@@ -934,7 +953,7 @@ function backupBox(){
     var r=new FileReader(); r.onload=function(){homeOpen.backup=true; restoreBackup(String(r.result));}; r.readAsText(f);
   });
   body.appendChild(h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'restore',text:'Restore from a backup file'})),file));
-  if(vaultOn()) body.appendChild(h('button',{type:'button',text:'Disconnect the vault',onclick:function(){vault.forget(); FILES={}; indexNotes(); homeNote=''; renderHome();}}));
+  if(vaultOn()) body.appendChild(h('button',{type:'button',text:'Disconnect the vault',onclick:function(){vault.forget(); FILES={}; indexNotes(); homeNote=''; toolNote='The vault is disconnected. Connect it again on Home.'; show(null);}}));
   return group('Backup','backup','',body);
 }
 
@@ -1408,6 +1427,7 @@ function looseEnds(){
 }
 function renderLoose(){
   var box=$('loosebody'), le=looseEnds(); box.textContent='';
+  if(STACK.length) box.appendChild(h('button',{type:'button',cls:'link',text:'‹ '+backLabel(),onclick:goBack}));
   box.appendChild(h('div',{cls:'stack',style:'gap:4px'},h('h1',{cls:'wtitle',text:'Loose ends'}),
     h('p',{cls:'hint',text:'Things your pages point at that are not written yet. None of these are errors; they are the next pages to write.'})));
   if(!le.missing.length&&!le.gaps.length&&!le.levels.length){
@@ -1667,6 +1687,128 @@ function renderTool(d){
     grid.appendChild(nIn(o,'pity','Guaranteed after this many kills (0 for none)',function(){redo();}));
   }
   redo();
+}
+
+/* ================= export: the wiki as data a game can load ================= */
+function snake(s){return String(s).toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');}
+function plainText(s){return String(s==null?'':s).replace(linkRe(),function(m,a,b){return (b||a).trim();});}
+function exportData(level){   // level: 'all', 'draft' (Draft and Final) or 'final'
+  var pages=allPages().filter(function(p){
+    if(!started(p)) return false; var s=p.st.status||'Idea';
+    return level==='final'?s==='Final':level==='draft'?s!=='Idea':true;
+  });
+  var ids={}, used={}, idOf=function(p){
+    if(ids[p.id]) return ids[p.id];
+    var t=BY[p.type], sp=t.single?{num:null}:splitName(t,p.name||''), id=sp.num?codeOf(t)+('000'+sp.num).slice(-4):snake(label(p))||'page';
+    var base=id, n=2; while(used[id]){id=base+'_'+n; n++;} used[id]=1; ids[p.id]=id; return id;
+  };
+  pages.forEach(idOf);
+  var ix={}; pages.forEach(function(p){
+    ix[label(p).trim().toLowerCase()]=p;
+    String(p.st.aliases||'').split(',').forEach(function(a){a=a.trim().toLowerCase(); if(a&&!ix[a]) ix[a]=p;});
+  });
+  var missing={}, ref=function(name,from){
+    var q=ix[name.trim().toLowerCase()];
+    if(!q){var k=name.trim(); (missing[k]=missing[k]||[]).push(from);}
+    return {ref:q?idOf(q):null,name:q?titleOf(q):name.trim()};
+  };
+  var titleOf=function(p){var t=BY[p.type]; return t.single?t.name:(splitName(t,p.name||'').title||p.name);};
+  var out={format:'rpg-wiki-export',version:1,exported:new Date().toISOString(),included:level,game:wikiTitle().replace(/ Wiki$/,''),counts:{},foundations:{},rules:{}};
+  pages.forEach(function(p){
+    var t=BY[p.type], s=p.st, rec={id:idOf(p),name:titleOf(p),full_name:label(p),kind:t.name,status:s.status||'Idea',file:pathOf(p)};
+    if(!t.single) rec.aliases=String(s.aliases||'').split(',').map(function(a){return a.trim();}).filter(Boolean);
+    rec.facts={};
+    t.props.forEach(function(pr){
+      var v=s.props[pr.key];
+      if(pr.kind==='check'){rec.facts[pr.key]=!!v; return;}
+      v=String(v==null?'':v).trim();
+      if(pr.kind==='link'){var m=linkRe().exec(v); rec.facts[pr.key]=v?ref(m?m[1]:v,label(p)):null; return;}
+      rec.facts[pr.key]=(pr.kind==='number'&&/^-?\d+(\.\d+)?$/.test(v))?parseFloat(v):(v||null);
+    });
+    var links={}, grab=function(text){var re=linkRe(), m; while((m=re.exec(String(text||'')))){var r=ref(m[1],label(p)); links[r.ref||('?'+r.name)]=r;} return plainText(text);};
+    var part=function(P,v){
+      if(P.t==='fields'){var o={}; P.names.forEach(function(n){o[snake(n)]=grab((v||{})[n]);}); return o;}
+      if(P.t==='text') return grab(v);
+      if(P.t==='list') return String(v||'').split('\n').map(function(x){return grab(x.trim());}).filter(Boolean);
+      if(P.t==='check'){var c={}; P.items.forEach(function(it,k){c[snake(it)]=!!(v||[])[k];}); return c;}
+      if(P.t==='table'){
+        var seen={}, keys=P.cols.map(function(cn,i){var k=snake(cn)||('column_'+(i+1)); if(seen[k]){seen[k]++; k=k+'_'+seen[k];} else seen[k]=1; return k;});
+        return (partOut(P,v).filled?nonBlank(v||[]):[]).map(function(r){var o={}; keys.forEach(function(k,i){o[k]=grab(r[i]);}); return o;});
+      }
+    };
+    var body={};
+    t.sections.forEach(function(S,si){
+      var vals=(s.vals||{})[si]||{}, val;
+      if(S.parts.length===1) val=part(S.parts[0],vals[0]);
+      else{
+        val={}; S.parts.forEach(function(P,pi){
+          var x=part(P,vals[pi]);
+          if(P.t==='fields') Object.keys(x).forEach(function(k){val[k]=x[k];});
+          else val[P.t==='table'?'rows':P.t==='list'?'items':P.t==='check'?'checks':'text']=x;
+        });
+      }
+      var more=String((s.more||{})[si]||'').trim();
+      if(more){ if(typeof val==='string') val=(val?val+'\n':'')+grab(more); else if(Array.isArray(val)) val={rows:val,notes:grab(more)}; else val.notes=grab(more); }
+      if(!t.single&&si===0) rec.essentials=val; else body[snake(S.title||t.name)]=val;
+    });
+    rec.sections=body;
+    if(String(s.extra||'').trim()) rec.other_notes=grab(s.extra);
+    rec.links=Object.keys(links).map(function(k){return links[k];});
+    if(t.single){ (t.group==='Foundations'?out.foundations:out.rules)[snake(t.name)]=rec; out.counts[t.name]=1; }
+    else{var key=snake(showName(t.folder)); (out[key]=out[key]||[]).push(rec); out.counts[showName(t.folder)]=(out.counts[showName(t.folder)]||0)+1;}
+  });
+  Object.keys(out).forEach(function(k){ if(Array.isArray(out[k])) out[k].sort(function(a,b){return a.id.localeCompare(b.id);}); });
+  return {data:out,missing:missing,total:pages.length};
+}
+function renderExport(){
+  var box=$('toolbody'); box.textContent='';
+  var level=store.get('rpgwiki-exportlevel','all'), out=h('div',{cls:'stack',id:'exportout'});
+  box.appendChild(h('button',{type:'button',cls:'link',id:'tback',text:'‹ '+backLabel(),onclick:goBack}));
+  box.appendChild(h('div',{cls:'stack',style:'gap:4px'},h('h1',{cls:'wtitle',text:'Export for the game'}),
+    h('p',{cls:'hint',text:'Turns your pages into one data file a game can load: every page gets a stable id, links become ids, numbers stay numbers and tables become lists.'})));
+  var sel=h('select',{id:'exportlevel'});
+  [['all','Everything written so far'],['draft','Pages marked Draft or Final'],['final','Only pages marked Final']].forEach(function(x){sel.appendChild(h('option',{value:x[0],text:x[1]}));});
+  sel.value=level; sel.addEventListener('change',function(){level=sel.value; store.set('rpgwiki-exportlevel',level); draw();});
+  box.appendChild(h('section',{cls:'card'},h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'exportlevel',text:'What to include'})),sel)));
+  box.appendChild(out);
+  var draw=function(){
+    out.textContent=''; var ex=exportData(level), text=JSON.stringify(ex.data,null,2), msg=h('p',{cls:'toast',id:'exportmsg'}); msg.hidden=true;
+    var say=function(t,err){msg.textContent=t; msg.className='toast'+(err?' err':''); msg.hidden=false;};
+    var kinds=Object.keys(ex.data.counts).sort();
+    if(!ex.total){out.appendChild(h('section',{cls:'card'},h('p',{cls:'hint',text:level==='all'?'Nothing to export yet. Write a page first.':'No pages have that status yet. Set a page\'s status under More options when you review it, or include everything.'}))); return;}
+    out.appendChild(h('section',{cls:'card'},h('div',{cls:'headrow'},h('h2',{text:'What goes in'}),h('span',{cls:'pill',id:'exporttotal',text:ex.total+(ex.total===1?' page':' pages')})),
+      tableEl(['Kind','Pages'],kinds.map(function(k){return [k,ex.data.counts[k]];}))));
+    var miss=Object.keys(ex.missing).sort();
+    if(miss.length){
+      var mc=h('section',{cls:'card',id:'exportmissing'},h('div',{cls:'headrow'},h('h2',{text:'Links with nothing behind them'}),h('span',{cls:'pill mid',text:String(miss.length)})),
+        h('p',{cls:'hint',text:'These names are linked but have no page in the export, so the game gets the name with an empty id. Write the page or widen what is included.'}));
+      miss.slice(0,12).forEach(function(n){mc.appendChild(h('div',{cls:'lrow'},h('span',{cls:'grow',text:n}),h('span',{cls:'hint',text:'from '+ex.missing[n][0]})));});
+      if(miss.length>12) mc.appendChild(h('p',{cls:'hint',text:'And '+(miss.length-12)+' more.'}));
+      out.appendChild(mc);
+    }
+    var acts=h('section',{cls:'card'},h('h2',{text:'Get the file'}));
+    if(vaultOn()) acts.appendChild(h('button',{type:'button',cls:'primary',id:'exportvault',text:'Save into the vault',onclick:function(){
+      var ok=false, n=0;
+      try{
+        ok=vault.write('Meta/Export/game-data.json',text);
+        Object.keys(ex.data).forEach(function(k){ if(ok&&Array.isArray(ex.data[k])){vault.write('Meta/Export/'+k+'.json',JSON.stringify(ex.data[k],null,2)); n++;} });
+      }catch(e){ok=false;}
+      say(ok?'Saved to Meta/Export in your vault: game-data.json with everything, plus '+n+' files with one kind each.':'It could not be saved into the vault. Check the folder is still connected.',!ok);
+    }}));
+    if(downloads) acts.appendChild(h('button',{type:'button',cls:vaultOn()?'':'primary',id:'exportfile',text:'Save as a file',onclick:function(){
+      downloads.save({filename:'game-data.json',data:text}).then(function(){say('Saved game-data.json.');},function(){say('The file was not saved.',true);});
+    }}));
+    acts.appendChild(h('button',{type:'button',id:'exportcopy',text:'Copy the data',onclick:function(){
+      if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){say('Copied.');},function(){say('Copying was blocked here.',true);}); else say('Copying is not available here.',true);
+    }}));
+    acts.appendChild(msg); out.appendChild(acts);
+    var first=null; Object.keys(ex.data).some(function(k){ if(Array.isArray(ex.data[k])&&ex.data[k].length){first=ex.data[k][0]; return true;} return false; });
+    if(!first){var fk=Object.keys(ex.data.foundations)[0]||Object.keys(ex.data.rules)[0]; first=ex.data.foundations[fk]||ex.data.rules[fk];}
+    var pre=h('pre',{id:'exportsample'}); pre.textContent=JSON.stringify(first,null,2);
+    out.appendChild(h('details',{cls:'sec'},h('summary',{},h('span',{cls:'grow',text:'See what one page looks like as data'})),h('div',{cls:'secbody'},
+      h('p',{cls:'hint',text:'Every page has the same shape: id, name, kind, status, facts, essentials, sections and links. Empty answers are kept as empty values so the shape never changes.'}),pre)));
+  };
+  draw();
 }
 
 /* ================= ideas from Claude ================= */
@@ -1976,7 +2118,7 @@ function doCopy(){
 $('back').addEventListener('click',goBack);
 $('tipsbtn').addEventListener('click',function(){store.set('rpgwiki-tips',!tipsOn()); renderStep(true);});
 $('q').addEventListener('input',function(){renderWiki({});});
-['build','wiki','new','loose'].forEach(function(n){$('tab-'+n).addEventListener('click',function(){setTab(n);});});
+['build','wiki','new','tools'].forEach(function(n){$('tab-'+n).addEventListener('click',function(){setTab(n);});});
 $('kq').addEventListener('input',renderNew);
 $('prev').addEventListener('click',function(){
   var v=FLOW[pos];
