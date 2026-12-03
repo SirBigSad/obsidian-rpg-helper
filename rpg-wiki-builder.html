@@ -187,6 +187,7 @@ button.cmd{display:inline;font:inherit;border:1px solid var(--line);background:v
 .pbar{display:flex;flex-direction:column;gap:6px;position:relative}
 .pchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
 .pchips::-webkit-scrollbar{display:none}
+.pchips button.sug{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .pchips button{flex:none;min-height:34px;padding:2px 12px;font-weight:500;font-size:.84rem;border-radius:99px;background:var(--accent-soft);border-color:transparent;color:var(--text);font-family:var(--mono)}
 .pline{display:flex;gap:8px;align-items:flex-end}
 .pcaret{font-family:var(--mono);color:var(--accent);font-weight:700;padding-bottom:10px}
@@ -2382,7 +2383,7 @@ function renamePlan(){
 function swapLinks(text,map,escaped){   // [[Old]] -> [[New|Old]], keeping any heading and any wording already given
   return String(text==null?'':text).replace(/\[\[([^\]|#\\]+)(#[^\]|\\]*)?(?:\\?\|([^\]]*))?\]\]/g,function(m,a,hd,al){
     var x=map[a.trim().toLowerCase()]; if(!x) return m;
-    return '[['+x.neu+(hd||'')+(escaped?'\\|':'|')+((al!=null&&al!=='')?al:x.show)+']]';
+    return '[['+x.neu+(hd||'')+(escaped?'\\|':'|')+((al!=null&&al!==''&&!(x.drop&&x.drop[al.trim().toLowerCase()]))?al:x.show)+']]';
   });
 }
 function relink(p,map){
@@ -2405,11 +2406,11 @@ function relink(p,map){
 }
 function doRename(plan){
   var map={}, out={renamed:plan.length,linked:0,notes:0,left:[]};
-  plan.forEach(function(x){map[x.old.toLowerCase()]={neu:x.neu,show:x.old}; x.oldPath=pathOf(x.p); x.inVault=FILES[x.oldPath]!=null; x.wasSaved=!!x.p.copied;});
+  plan.forEach(function(x){map[x.old.toLowerCase()]={neu:x.neu,show:x.show||x.old,drop:x.drop}; (x.also||[]).forEach(function(a){map[a.toLowerCase()]=map[x.old.toLowerCase()];}); x.oldPath=pathOf(x.p); x.inVault=FILES[x.oldPath]!=null; x.wasSaved=!!x.p.copied;});
   plan.forEach(function(x){
     var p=x.p; p.name=x.neu; p.num=x.num; p.auto=true;
     var al=String(p.st.aliases||'').split(',').map(function(a){return a.trim();}).filter(Boolean);
-    if(al.map(function(a){return a.toLowerCase();}).indexOf(x.old.toLowerCase())<0){al.push(x.old); p.st.aliases=al.join(', ');}
+    if(!x.noAlias&&al.map(function(a){return a.toLowerCase();}).indexOf(x.old.toLowerCase())<0){al.push(x.old); p.st.aliases=al.join(', ');}
   });
   var touched=[];
   allPages().forEach(function(p){var was=!!p.copied, isRenamed=plan.some(function(x){return x.p===p;}); if(relink(p,map)){ if(!isRenamed) out.linked++; touched.push({p:p,was:was}); } else if(isRenamed) touched.push({p:p,was:was}); });
@@ -2544,7 +2545,37 @@ var PLAY=(function(){
     'Faction|Creed in one sentence':'A recruiter for {n} gives you the pitch in one sentence. What is it?',
     'Race|Fantasy in five words':'Sum up {n} in five words.'
   };
-  var LOG=null, HERE=store.get('rpgwiki-here',null), FOCUS=null, TRAIL=[], A=null, PIX=null, NRE=null, UI=null, WARNED={};
+  /* the first thing asked about a new line in a table, where the table is a walk through something */
+  var ROWASK={'Dungeon|Rooms':'You step into room {k} of {n}. What is this room?','Raid|Wings and rooms':'Line {k} of the way through {n}. Which wing is this?',
+    'Boss|Phases':'{n} changes. What is phase {k} called?','Quest Chain|Quests in order':'Quest {k} of {n}. What is it called?','Settlement|Who and what is here':'You walk the street in {n}. What service or feature do you pass?',
+    'Companion|Trust':'A new stage of trust with {n}. What is it called?','Faction|Ranks':'Rank {k} in {n}. What is it called?'};
+  /* what a place is missing, asked as part of being there. The answer is a name; you make the thing. */
+  var GAPS={
+    Continent:[['Zone','place','You step off the boat on to {n}. What is the first region you walk into called?']],
+    Zone:[['Settlement','place','Night is coming on in {n}. Where do travellers sleep? Name the settlement.',function(x){return x.type==='Settlement';}],
+      ['Character','person','Who is the first person you meet in {n}? Give their name.'],
+      ['Creature','creature','Something in {n} is watching you from cover. What is it called?'],
+      ['Quest','quest','Somebody in {n} needs something done. What is the job called?'],
+      ['Landmark','place','What is the one sight in {n} that people cross the map to see?',function(x){return x.type==='Landmark';}],
+      ['Dungeon','place','Where in {n} do people refuse to go? Name it.',function(x){return x.type==='Dungeon'||x.type==='Raid';}]],
+    Settlement:[['Character','person','Somebody runs {n}, or thinks they do. What is their name?'],['Quest','quest','A notice is nailed up in {n}. What job does it offer?']],
+    Landmark:[['Lore Entry','lore','Something at {n} can be read, heard or remembered. What is it called?'],['Character','person','Who is always found at {n}? Give their name.']],
+    Dungeon:[['Boss','creature','What waits at the bottom of {n}? Name it.',function(x){return x.type==='Boss';}],['Creature','creature','What is the first thing that attacks you inside {n}?',function(x){return x.type==='Creature';}]],
+    Raid:[['Boss','creature','Who holds the last room of {n}? Name them.',function(x){return x.type==='Boss';}]]};
+  /* questions no template asks. The answer is kept as a note on the page. */
+  var SPARKS={
+    place:['What here is older than anyone admits?','What do locals warn strangers about, and are they right?','What does this place sound like at night?','Who profits from things staying exactly as they are?','What was here before, and what is left of it?','What would someone who grew up here miss most?','What can be bought here and nowhere else?','What is everyone here pretending not to notice?'],
+    person:['What do they do when nobody is watching?','Who do they owe?','What would make them leave?','What lie do they tell most often?','What do they carry that is of no use?','Who would they never raise a hand against?'],
+    creature:['What does it leave behind that tells you it was here?','What do locals call it, as opposed to scholars?','What hunts it?','What does it do that looks almost human?'],
+    item:['Who made it, and did they regret it?','What does it cost the one who carries it?','What is the wrong way to use it?'],
+    quest:['Who loses if the player succeeds?','What does the giver leave out?','What happens if the player simply walks away?'],
+    lore:['Who would rather this was never found?','What part of it is wrong?'],
+    group:['What do they sing?','What do they never forgive?','What do outsiders always get wrong about them?'],
+    rules:['What is the one case this rule handles badly?'],other:['What is the one thing about this nobody agrees on?']};
+  var STOPW={the:1,a:1,an:1,he:1,she:1,they:1,it:1,i:1,we:1,you:1,when:1,'if':1,but:1,and:1,'in':1,on:1,at:1,every:1,no:1,there:1,'this':1,that:1,what:1,who:1,why:1,how:1,some:1,all:1,his:1,her:1,their:1,my:1,our:1,its:1,then:1,so:1,'for':1,'with':1,from:1,to:1,two:1,one:1,nobody:1,everyone:1,something:1,nothing:1,once:1,now:1,here:1,not:1,or:1,as:1,by:1,of:1,after:1,before:1,because:1,only:1,most:1,each:1,these:1,those:1,yes:1};
+  var LOG=null, HERE=store.get('rpgwiki-here',null), FOCUS=null, TRAIL=[], A=null, PIX=null, NRE=null, UI=null;
+  var PAUSED=[], UNDO=[], SESSION={}, MENT={}, HIST=[], HI=-1, SUG=[], ASKED={};
+  function autolink(){return store.get('rpgwiki-autolink',true)!==false;}
 
   function catOf(t){ if(!t) return 'other'; return CATOF[t.name]||(t.single?(/^1 World/.test(t.folder||'')?'lore':'rules'):/^5 Systems/.test(t.folder||'')?'rules':'other'); }
   function pix(){   // every name, short title and other name -> its page
@@ -2623,31 +2654,52 @@ var PLAY=(function(){
     return out||gist(p);
   }
   function rowFilled(r){return (r||[]).some(function(c){return String(c||'').trim();});}
-  function blanks(p,everything){   // every unanswered question; everything: the answered ones too
-    var t=BY[p.type], s=p.st, first=[], later=[], props=[];
+  function partAt(q){return BY[q.p.type].sections[q.si].parts[q.pi];}
+  function fixedOf(P){return P.cols[0]==='#'?[]:(P.rows||[]).filter(function(r){return r[0];});}
+  function lineFilled(P,r){return (r||[]).some(function(c,i){return (i||P.cols[0]!=='#')&&String(c||'').trim();});}
+  function rowsOf(p,si,pi,P){var v=((p.st.vals||{})[si]||{})[pi]; return (v&&v.length)?v:fixedOf(P);}
+  function ownRows(p,si,pi,P){   // the table as something that can be written to
+    var s=p.st; s.vals=s.vals||{}; var vv=(s.vals[si]=s.vals[si]||{});
+    if(!vv[pi]||!vv[pi].length) vv[pi]=fixedOf(P).map(function(r){return r.slice();});
+    var f=fixedOf(P).length; vv[pi]=vv[pi].filter(function(r,i){return i<f||lineFilled(P,r);});
+    return vv[pi];
+  }
+  function blanks(p,everything,only){   // every unanswered question; everything: the answered ones too; only: one section
+    var t=BY[p.type], s=p.st, first=[], later=[], props=[], ticks=[];
     t.sections.forEach(function(S,si){
       var vals=(s.vals||{})[si]||{}, dst=si===0?first:later, sec=S.title||t.name;
+      if(only!=null&&only!==si) return;
       S.parts.forEach(function(P,pi){
         var v=vals[pi];
         if(P.t==='fields') P.names.forEach(function(n){var c=String((v||{})[n]||'').trim(); if(everything||!c) dst.push({p:p,k:'field',si:si,pi:pi,name:n,label:n,sec:sec,cur:c});});
         else if(P.t==='text'||P.t==='list'){var c2=String(v||'').trim(); if(everything||!c2) dst.push({p:p,k:P.t,si:si,pi:pi,label:sec,sec:sec,cur:c2});}
-        else if(P.t==='table'){var rows=(v||[]).filter(rowFilled); if(everything||!rows.length) dst.push({p:p,k:'table',si:si,pi:pi,cols:P.cols,label:sec,sec:sec,cur:rows.length?rows.length+' rows':''});}
+        else if(P.t==='table'){
+          var rows=rowsOf(p,si,pi,P), fixed=fixedOf(P).length, free=rows.slice(fixed).filter(function(r){return lineFilled(P,r);}).length;
+          for(var r=0;r<fixed&&r<rows.length;r++) for(var c=1;c<P.cols.length;c++){
+            var cv=String(rows[r][c]||'').trim();
+            if(everything||!cv) dst.push({p:p,k:'cell',si:si,pi:pi,r:r,c:c,label:(/^\d+\+?$/.test(rows[r][0])?P.cols[0]+' ':'')+rows[r][0]+(P.cols.length>2?', '+lower(P.cols[c]):''),sec:sec,cur:cv});
+          }
+          if(everything||(!fixed&&!free)) dst.push({p:p,k:'row',si:si,pi:pi,cols:P.cols,label:sec,sec:sec,cur:free?free+(free===1?' line':' lines'):''});
+        }
+        else if(P.t==='check') P.items.forEach(function(it,ix){ if(everything||!(v||[])[ix]) ticks.push({p:p,k:'tick',si:si,pi:pi,ix:ix,label:it,sec:sec,cur:(v||[])[ix]?'yes':''}); });
       });
     });
-    t.props.forEach(function(pr){
-      if(pr.kind==='check') return; var c=String(s.props[pr.key]||'').trim();
-      if(everything||!c) props.push({p:p,k:'prop',key:pr.key,pk:pr.kind,label:propLabel(pr.key),sec:'Facts',cur:c});
+    if(only==null) t.props.forEach(function(pr){
+      if(pr.kind==='check'){ if(everything) props.push({p:p,k:'prop',key:pr.key,pk:'check',label:propLabel(pr.key),sec:'Facts',cur:s.props[pr.key]?'yes':'no'}); return; }
+      var c=String(s.props[pr.key]||'').trim();
+      if(everything||!c) props.push({p:p,k:'prop',key:pr.key,pk:pr.kind,opts:pr.options,label:propLabel(pr.key),sec:'Facts',cur:c});
     });
-    return first.concat(props,later);
+    return first.concat(props,later,ticks);
   }
   function starter(p){
     var extra=FIRST[p.type]||[];
     return blanks(p).filter(function(q){
-      if(q.k==='prop'||q.k==='table') return false;
+      if(q.k!=='field'&&q.k!=='text'&&q.k!=='list') return false;
       return q.si===0||extra.some(function(x){return x[0]===q.sec&&(!x[1]||x[1]===q.name);});
     });
   }
   function wording(q){
+    if(q.custom) return q.custom;
     var t=BY[q.p.type], n=short(q.p), f=ASKS[q.p.type+'|'+q.label];
     if(f) return f.replace(/\{n\}/g,n);
     if(q.k==='prop'){
@@ -2657,23 +2709,98 @@ var PLAY=(function(){
       if(q.key==='level_min') return 'What is the lowest level that belongs in '+n+'?';
       if(q.key==='level_max') return 'And the highest level for '+n+'?';
       if(q.key==='level') return 'What level is '+n+'?';
-      return n+' — '+lower(q.label)+'?';
+      return n+' — '+lower(q.label)+'?'+(q.pk==='check'?' (yes or no)':'');
     }
-    if(q.k==='table') return n+' — '+lower(q.label)+'. Add one line at a time as: '+q.cols.join(' | ');
+    var who=t.single?t.name:n;
+    if(q.k==='cell') return who+(q.sec!==t.name?', '+lower(q.sec):'')+' — '+q.label+'?';
+    if(q.k==='tick') return who+', '+lower(q.sec)+': '+q.label+'? (yes or no)';
+    if(q.k==='row'){
+      var k=rowsOf(q.p,q.si,q.pi,partAt(q)).filter(function(r){return lineFilled(partAt(q),r);}).length+1, c=A&&A.col!=null?A.col:0, ra=ROWASK[q.p.type+'|'+q.sec];
+      if(c===firstCol(q)) return ra?ra.replace(/\{n\}/g,n).replace(/\{k\}/g,k):who+' — '+lower(q.sec)+', line '+k+'. '+q.cols[c]+'?';
+      return (A.row[firstCol(q)]||'Line '+k)+' — '+lower(q.cols[c])+'?';
+    }
     if(t.single) return q.sec===q.label?t.name+': '+lower(q.label)+'?':t.name+', '+lower(q.sec)+': '+lower(q.label)+'?';
     return n+' — '+lower(q.label)+'?';
   }
+
+  function firstCol(q){return q.cols[0]==='#'&&q.cols.length>1?1:0;}
+
+  /* ---- names inside what you write ---- */
+  function linkify(text,self){   // names of things you have already made become links
+    if(!autolink()) return text;
+    var rx=nameRe(); if(!rx) return text;
+    return String(text).split(/(\[\[[^\]]*\]\])/).map(function(seg,i){
+      if(i%2) return seg; rx.lastIndex=0;
+      return seg.replace(rx,function(m,pre,nm){var p=pix()[nm.toLowerCase()]; if(!p||p===self) return m; var full=label(p); return pre+'[['+full+(full!==nm?'|'+nm:'')+']]';});
+    }).join('');
+  }
+  function linkifyPage(p){
+    var ch=false, fix=function(v){var n=linkify(v,p); if(n!==v) ch=true; return n;}, s=p.st;
+    Object.keys(s.vals||{}).forEach(function(si){var o=s.vals[si]; Object.keys(o||{}).forEach(function(pi){
+      var v=o[pi];
+      if(typeof v==='string') o[pi]=fix(v);
+      else if(Array.isArray(v)) v.forEach(function(r){ if(Array.isArray(r)) r.forEach(function(c,i){ if(typeof c==='string'&&i>0) r[i]=fix(c); }); });
+      else if(v&&typeof v==='object') Object.keys(v).forEach(function(k){ if(typeof v[k]==='string') v[k]=fix(v[k]); });
+    });});
+    if(typeof s.extra==='string'&&s.extra) s.extra=s.extra.split('\n').map(function(l){return /^#/.test(l)?l:fix(l);}).join('\n');
+    return ch;
+  }
+  function newNames(text){   // names you used that nothing is written about yet
+    var found=[], seen={}, add=function(n){n=n.replace(/[’']s$/,'').trim(); var k=n.toLowerCase(); if(n.length<3||seen[k]||pix()[k]||known(n)||STOPW[k]) return; seen[k]=1; found.push(n);};
+    var m, re=linkRe(); while((m=re.exec(text))) add(m[1]);
+    String(text).replace(linkRe(),' . ').split(/[.!?;:\n“”"()]+/).forEach(function(sent){
+      var w=sent.trim().split(/\s+/).filter(Boolean), run=[], flush=function(){
+        while(run.length&&/^(of|the|and)$/.test(run[run.length-1])) run.pop();
+        if(run.length) add(run.join(' ')); run=[];
+      };
+      w.forEach(function(x,i){
+        var c=x.replace(/^[^A-Za-zÀ-ÿ]+|[^A-Za-zÀ-ÿ’']+$/g,''), cap=/^[A-ZÀ-Þ][a-zà-ÿ’']/.test(c), end=/[,—–]$/.test(x);
+        if(cap){ if(i===0&&(STOPW[c.toLowerCase()]||!(w[1]&&/^[A-ZÀ-Þ][a-zà-ÿ]/.test(w[1])))){flush(); return;} if(!run.length&&STOPW[c.toLowerCase()]) return; run.push(c); if(end) flush(); }
+        else if(run.length&&/^(of|the|and)$/.test(c)&&!end) run.push(c);
+        else flush();
+      });
+      flush();
+    });
+    return found.slice(0,4);
+  }
+  function noticed(text,p){
+    var nn=newNames(text); if(!nn.length) return;
+    var d=h('div',{cls:'ln dim'}); d.appendChild(document.createTextNode('New '+(nn.length===1?'name':'names')+' in that: '));
+    nn.forEach(function(n,i){MENT[n.toLowerCase()]=p.id; if(i) d.appendChild(document.createTextNode(' · ')); d.appendChild(h('button',{type:'button',cls:'ent k-miss','data-n':n,text:n}));});
+    d.appendChild(document.createTextNode('. Tap one to say what it is, or carry on.')); LOG.appendChild(d);
+  }
+  /* ---- writing that has no blank of its own ---- */
+  function addExtra(p,heading,line){
+    var s=p.st, ex=String(s.extra||''), rx=new RegExp('^## '+esc(heading)+'[ \\t]*$','m');
+    if(rx.test(ex)){   // add to the end of that block
+      var L=ex.split('\n'), i=0; while(!rx.test(L[i])) i++; var j=i+1; while(j<L.length&&!/^## /.test(L[j])) j++; while(j>i+1&&!L[j-1].trim()) j--;
+      L.splice(j,0,line); s.extra=L.join('\n');
+    }else s.extra=(ex.trim()?ex.replace(/\s+$/,'')+'\n\n':'')+'## '+heading+'\n'+line;
+  }
+  function appendTo(p,sec,line){   // into a template section when the page has one, else a section of its own
+    var t=BY[p.type], si=secIndex(t,sec);
+    if(si>=0&&t.sections[si].parts[0]&&t.sections[si].parts[0].t==='text'){var v=(p.st.vals[si]=p.st.vals[si]||{}), old=String(v[0]||'').replace(/\s+$/,''); v[0]=(old?old+'\n':'')+line;}
+    else addExtra(p,sec,line);
+  }
+  function snap(p,what){UNDO.push({id:p.id,st:JSON.stringify(p.st),what:what||label(p)}); if(UNDO.length>40) UNDO.shift();}
 
   /* ---- the screen ---- */
   function trimLog(){while(LOG.childNodes.length>400) LOG.removeChild(LOG.firstChild);}
   function bottom(){ if(LOG) LOG.scrollTop=LOG.scrollHeight; }
   function ent(name,shown){
     var p=pix()[String(name).trim().toLowerCase()], cat=catOfName(name);
-    return h('button',{type:'button',cls:'ent k-'+cat,'data-name':name,text:shown||(p?short(p):name),onclick:function(e){e.stopPropagation(); tip(name,cat);}});
+    return h('button',{type:'button',cls:'ent k-'+cat,'data-n':name,text:shown||(p?short(p):name)});
   }
-  function cmdBtn(text){
-    var open=/[<…]/.test(text);
-    return h('button',{type:'button',cls:'cmd',text:text,onclick:function(e){e.stopPropagation(); if(open){UI.inp.value=text.replace(/\s*[<…].*$/,'')+' '; UI.inp.focus();} else run(text,true);}});
+  function cmdBtn(text){return h('button',{type:'button',cls:'cmd','data-c':text,text:text});}
+  function tapLog(e){
+    var b=e.target.closest?e.target.closest('button'):null;
+    if(b&&b.getAttribute('data-n')!=null){e.stopPropagation(); return tip(b.getAttribute('data-n'),catOfName(b.getAttribute('data-n')));}
+    if(b&&b.getAttribute('data-c')!=null){
+      var text=b.getAttribute('data-c');
+      if(/[<…]/.test(text)){UI.inp.value=text.replace(/\s*[<…].*$/,'')+' '; UI.inp.focus(); return;}
+      return run(text,true,!/^(skip|stop|done|yes|no|add|never mind|\d+|(edit|remove) \d+)$/i.test(text));
+    }
+    hideTip();
   }
   function plain(el,s){
     if(!s) return;
@@ -2701,6 +2828,7 @@ var PLAY=(function(){
   function names(list){return list.slice().sort(function(a,b){return short(a).localeCompare(short(b));}).map(function(p){return linkTo(p);}).join(', ');}
   function stat(text,err){ if(!UI) return; UI.stat.textContent=text||' '; UI.stat.className='pstat'+(err?' err':''); }
   function commit(p){
+    (SESSION[p.id]=SESSION[p.id]||{n:0}).n++;
     p.copied=false; p.fresh=false; p.t=Date.now(); dirty(); savePages();
     var r=savePage(p);
     if(r==='ok'){indexNotes(); stat('Saved to your vault: '+label(p));}
@@ -2711,20 +2839,39 @@ var PLAY=(function(){
   }
   function chips(){
     if(!UI) return; var c=UI.chips; c.textContent='';
-    var add=function(text,fn){c.appendChild(h('button',{type:'button',text:text,onclick:fn}));};
+    var add=function(text,fn,cls){c.appendChild(h('button',{type:'button',cls:cls||'',text:text,onclick:fn}));};
     var go=function(t){return function(){run(t,true);};}, pre=function(t){return function(){UI.inp.value=t+' '; UI.inp.focus();};};
+    SUG.forEach(function(s){add(s.t,function(){SUG=[]; if(s.fill){UI.inp.value=s.fill; UI.inp.focus(); chips();} else {UI.inp.value=''; run(s.run,true);}},'sug');});
     if(A&&A.mode==='ask'){
-      if(A.q[A.i].k==='table') add('done',go('done')); else add('skip',go('skip'));
-      add('stop',go('stop')); if(sample) add('ideas',go('ideas'));
-      if(A.opts) A.opts.forEach(function(o,i){add(String(i+1),go(String(i+1)));});
+      var q=A.q[A.i];
+      if(q.k==='tick'||q.pk==='check'){add('yes',go('yes')); add('no',go('no'));}
+      (q.opts||[]).forEach(function(o){add(o,go(o));});
+      if(q.k==='row') add('done',go('done')); 
+      add('skip',go('skip')); add('stop',go('stop'));
     }else if(A&&A.mode==='pick'){
-      A.opts.forEach(function(o){add(lower(o),go(lower(o)));}); add('never mind',go('stop'));
+      A.opts.forEach(function(o){add(o.toLowerCase(),go(o.toLowerCase()));}); add('never mind',go('stop'));
     }else if(A&&A.mode==='name'){ add('never mind',go('stop')); }
+    else if(A&&A.mode==='confirm'){ add('yes',go('yes')); add('no',go('no')); }
+    else if(A&&A.mode==='table'){ add('add',go('add')); add('edit …',pre('edit')); add('remove …',pre('remove')); add('done',go('done')); }
     else{
-      add('look',go('look')); add('go …',pre('go')); add('talk …',pre('talk')); add('examine …',pre('examine')); add('new …',pre('new'));
-      add('fill',go('fill')); add('map',go('map')); if(TRAIL.length) add('back',go('back')); add('rules',go('rules')); add('help',go('help'));
+      add('look',go('look')); add('explore',go('explore')); add('go …',pre('go')); add('talk …',pre('talk')); add('examine …',pre('examine')); add('new …',pre('new'));
+      add('fill',go('fill')); add('wonder',go('wonder')); add('note …',pre('note')); add('map',go('map')); if(TRAIL.length) add('back',go('back')); if(UNDO.length) add('undo',go('undo')); add('rules',go('rules')); add('help',go('help'));
     }
-    UI.inp.placeholder=A&&A.mode==='ask'?'Your answer':A&&A.mode==='pick'?'Which kind?':A&&A.mode==='name'?'Its name':'What do you do?';
+    UI.inp.placeholder=A&&A.mode==='ask'?'Your answer':A&&A.mode==='pick'?'Which kind?':A&&A.mode==='name'?'Its name':A&&A.mode==='confirm'?'yes or no':A&&A.mode==='table'?'add, edit 2, remove 2, done':'What do you do?';
+  }
+  function suggestions(){   // names and kinds that fit what is being typed
+    var v=UI.inp.value, m; SUG=[];
+    if(A){ var q=A.mode==='ask'&&A.q[A.i]; if(q&&q.k==='prop'&&q.pk==='link'&&v.trim().length>=2) SUG=seek(v).slice(0,4).map(function(p){return {t:short(p),run:label(p)};}); }
+    else if((m=/^(\S+)\s+(.+)$/.exec(v))&&m[2].trim().length>=2){
+      var verb=m[1].toLowerCase(), part=m[2].trim().toLowerCase();
+      if(/^(new|make|create|add)$/.test(verb)){ if(part.indexOf(' ')<0) SUG=kinds().filter(function(t){return t.name.toLowerCase().indexOf(part)===0||t.name.toLowerCase().split(' ').some(function(w){return w.indexOf(part)===0;});}).slice(0,4).map(function(t){return {t:t.name.toLowerCase(),fill:verb+' '+t.name.toLowerCase()+' '};}); }
+      else if(/^(rules?|systems?)$/.test(verb)) SUG=TYPES.filter(function(t){return t.single&&t.name.toLowerCase().indexOf(part)>=0;}).slice(0,4).map(function(t){return {t:t.name,run:'rules '+t.name};});
+      else if(/^(go|enter|visit|talk|ask|examine|x|look|fill|open|move|put|preview|fight|accept|connect|road)$/.test(verb)&&!/\s(to|about|here)\s/.test(' '+part+' ')){
+        var f=/^(go|enter|visit)$/.test(verb)?isPlace:/^(talk)$/.test(verb)?function(x){return CATOF[x.type]==='person';}:null;
+        SUG=seek(part,f).slice(0,4).map(function(p){return {t:short(p),run:verb+' '+label(p)};});
+      }
+    }
+    chips();
   }
 
   /* ---- tap a coloured word ---- */
@@ -2753,17 +2900,18 @@ var PLAY=(function(){
       if(facts.childNodes.length) box.appendChild(facts);
       var n=blanks(p).length; box.appendChild(h('div',{cls:'tipmeta',text:n?n+(n===1?' blank':' blanks')+' left to fill':'Every blank is filled'}));
       var nm=t.single?t.name:label(p);
-      if(cat==='place'&&p.id!==HERE) acts.appendChild(act('Go here',function(){run('go '+nm,true);},true));
-      if(cat==='person') acts.appendChild(act('Talk',function(){run('talk '+nm,true);},true));
-      acts.appendChild(act('Examine',function(){run((t.single?'rules ':'examine ')+nm,true);},cat!=='place'&&cat!=='person'));
-      if(n&&!t.single) acts.appendChild(act('Fill blanks',function(){run('fill '+nm,true);}));
+      if(cat==='place'&&p.id!==HERE) acts.appendChild(act('Go here',function(){run('go '+nm,true,true);},true));
+      if(cat==='person') acts.appendChild(act('Talk',function(){run('talk '+nm,true,true);},true));
+      acts.appendChild(act('Examine',function(){run((t.single?'rules ':'examine ')+nm,true,true);},cat!=='place'&&cat!=='person'));
+      if(n&&!t.single) acts.appendChild(act('Fill blanks',function(){run('fill '+nm,true,true);}));
+      if(!t.single&&here()&&p.id!==HERE&&whereOf(p)!==here()&&cat!=='place') acts.appendChild(act('Move here',function(){run('move '+nm+' here',true,true);}));
       acts.appendChild(act('Open page',function(){openTarget(p);}));
     }else if(t&&t.single){
       box.appendChild(h('p',{cls:'tipgist none',text:'Not started. '+((GUIDE[t.name]||{}).about||'')}));
-      acts.appendChild(act('Start it',function(){run('rules '+t.name,true);},true));
+      acts.appendChild(act('Start it',function(){run('rules '+t.name,true,true);},true));
     }else if(cat==='miss'){
       box.appendChild(h('p',{cls:'tipgist none',text:'You have mentioned this, but nothing is written about it yet.'}));
-      acts.appendChild(act('Make it now',function(){echo('new '+name); create(null,name);},true));
+      acts.appendChild(act('Make it now',function(){run('make '+name,true,true);},true));
     }else{
       box.appendChild(h('p',{cls:'tipgist none',text:'A note in your vault.'}));
       acts.appendChild(act('Open page',function(){openLink(name);}));
@@ -2777,6 +2925,8 @@ var PLAY=(function(){
   function clean(w){return named(w).replace(/^(in|on)\s+/i,'').replace(/^(the|a|an)\s+/i,'').trim();}                              // looser, for finding
   function seek(words,filter){
     var k=String(words).trim().toLowerCase(), ix=pix(); if(!k) return [];
+    if(/^(it|him|her|them|this|that)$/.test(k)&&FOCUS&&PAGES[FOCUS]) return (!filter||filter(PAGES[FOCUS]))?[PAGES[FOCUS]]:[];
+    if(k==='here'&&here()) return (!filter||filter(here()))?[here()]:[];
     var ex=ix[k]||ix[clean(k).toLowerCase()]; if(ex&&(!filter||filter(ex))) return [ex];
     k=clean(k).toLowerCase(); if(!k) return [];
     var rank={};
@@ -2806,7 +2956,7 @@ var PLAY=(function(){
 
   /* ---- describing ---- */
   function header(p){
-    var t=BY[p.type], bits=[t.name,stateOf(p)[0]];
+    var t=BY[p.type], bits=[t.name,stateOf(p)[0]]; if(!t.single&&p.st.status&&p.st.status!=='Idea') bits.push(p.st.status);
     var d=h('div',{cls:'ln hd'}); d.appendChild(ent(t.single?t.name:label(p),t.single?t.name:short(p))); d.appendChild(h('span',{cls:'dim',text:'  '+bits.join(' · ')}));
     LOG.appendChild(d);
   }
@@ -2814,13 +2964,17 @@ var PLAY=(function(){
     var g=list.filter(function(p){return catOf(BY[p.type])===cat;}); if(g.length) out(title+': '+names(g));
     return g.length;
   }
+  function gapsOf(p){   // what this kind of place usually has and this one does not
+    var all=inside(p);
+    return (GAPS[p.type]||[]).filter(function(g){return !all.some(g[3]||function(x){return catOf(BY[x.type])===g[1];});});
+  }
   function look(){
     var p=here(); gap();
     if(!p){
       var r=roots(); out('The world','hd');
       if(!r.length){
         out('Nothing is here yet. No land, no road, no name.');
-        out('Say where you are standing and it will exist: `go <a place name>`. Or start with the rules of the game: `rules`.','dim');
+        out('Say where you are standing and it will exist: `go <a place name>`. Or start with what the game is: `rules game overview`.','dim');
       }else{
         out('The whole map lies open in front of you.');
         PLACES.forEach(function(k){var g=r.filter(function(x){return x.type===k;}); if(g.length) out(k+(g.length>1?'s':'')+': '+names(g));});
@@ -2829,47 +2983,69 @@ var PLAY=(function(){
       bottom(); return;
     }
     FOCUS=p.id; header(p);
-    var s=scene(p); if(s) out(s); else out('There is no description of this place yet.','dim');
-    var all=inside(p), n=0;
-    n+=group(all,'place','Places here'); n+=group(all,'person','People'); n+=group(all,'creature','Creatures'); n+=group(all,'quest','Quests');
-    n+=group(all,'item','Things'); n+=group(all,'lore','Lore'); n+=group(all,'group','Peoples and factions'); group(all,'rules','Rules'); group(all,'other','Also');
-    if(!n) out('Nobody and nothing has been placed here yet. `talk <a name>`, `new creature`, `new quest`…','dim');
+    var s=scene(p); if(s) out(s); else out('There is no description of this place yet. `describe` to write one.','dim');
+    var all=inside(p), kids=all.filter(function(c){return isPlace(c)&&whereOf(c)===p;}), roads=all.filter(function(c){return isPlace(c)&&whereOf(c)!==p;}), rest=all.filter(function(c){return !isPlace(c);}), n=kids.length;
+    if(kids.length) out('Places here: '+names(kids));
+    n+=group(rest,'person','People'); n+=group(rest,'creature','Creatures'); n+=group(rest,'quest','Quests');
+    n+=group(rest,'item','Things'); n+=group(rest,'lore','Lore'); n+=group(rest,'group','Peoples and factions'); group(rest,'rules','Rules'); group(rest,'other','Also');
+    if(!n) out('Nobody and nothing has been placed here yet.','dim');
+    if(roads.length) out('Roads lead to: '+names(roads));
     var up=whereOf(p); out('Ways out: '+(up?linkTo(up)+' (`out`)':'the open world (`out`)'),'dim');
-    var b=blanks(p).length; if(b) out(b+(b===1?' thing':' things')+' about '+short(p)+' still unanswered. `fill` to be asked.','dim');
+    var b=blanks(p).length, g=gapsOf(p).length;
+    out((b?b+(b===1?' thing':' things')+' about '+short(p)+' still unanswered (`fill`). ':'')+(g?'`explore` to be led to what is missing here.':'`wonder` for a question nobody has asked yet.'),'dim');
     bottom();
   }
-  function details(p){   // everything written on a page, briefly
+  function details(p,only){   // everything written on a page, briefly
     var t=BY[p.type], s=p.st, any=false, line=function(k,v){any=true; var d=h('div',{cls:'ln kvl'}); d.appendChild(h('span',{cls:'dim',text:k+': '})); paint(d,v.length>320?v.slice(0,317)+'…':v); LOG.appendChild(d);};
-    t.props.forEach(function(pr){var v=String(s.props[pr.key]||'').trim(); if(v&&pr.kind!=='check') line(propLabel(pr.key),pr.kind==='link'&&v.indexOf('[[')<0?'[['+v+']]':v);});
+    if(only==null){
+      if(String(s.aliases||'').trim()&&!t.single){var al=s.aliases.split(',').map(function(x){return x.trim();}).filter(function(x){return x&&x.toLowerCase()!==short(p).toLowerCase();}); if(al.length){any=true; LOG.appendChild(h('div',{cls:'ln kvl dim',text:'Also called: '+al.join(', ')}));}}
+      t.props.forEach(function(pr){var v=s.props[pr.key]; if(pr.kind==='check'){ if(v) line(propLabel(pr.key),'yes'); return; } v=String(v||'').trim(); if(v) line(propLabel(pr.key),pr.kind==='link'&&v.indexOf('[[')<0?'[['+v+']]':v);});
+    }
     t.sections.forEach(function(S,si){
+      if(only!=null&&only!==si) return;
       var vals=(s.vals||{})[si]||{};
       S.parts.forEach(function(P,pi){
         var v=vals[pi]; if(v==null) return;
         if(P.t==='fields') P.names.forEach(function(n){ if(String(v[n]||'').trim()) line(n,String(v[n]).trim()); });
         else if(P.t==='text'||P.t==='list'){ if(String(v).trim()) line(S.title||t.name,String(v).trim().replace(/\n+/g,' / ')); }
-        else if(P.t==='table'){var rows=v.filter(rowFilled); if(rows.length) line(S.title||t.name,rows.map(function(r){return r.filter(function(c){return String(c||'').trim();}).join(' — ');}).join(' / '));}
+        else if(P.t==='table'){var f=fixedOf(P).length, rows=v.filter(function(r,i){return i<f?r.slice(1).some(function(c){return String(c||'').trim();}):lineFilled(P,r);}); if(rows.length) line(S.title||t.name,rows.map(function(r){return r.filter(function(c){return String(c||'').trim();}).join(' — ');}).join(' / '));}
+        else if(P.t==='check'){var on=P.items.filter(function(it,i){return v[i];}); if(on.length) line(S.title||t.name,on.join(', '));}
       });
     });
+    if(only==null&&s.extra&&String(s.extra).trim()) String(s.extra).split(/^## /m).forEach(function(b){var i=b.indexOf('\n'); if(i>0&&b.slice(i).trim()) line(b.slice(0,i).trim(),b.slice(i).trim().replace(/^- /gm,'').replace(/\n+/g,' / '));});
     return any;
   }
   function examine(p,quiet){
     FOCUS=p.id; gap(); header(p);
     if(!details(p)) out('Nothing is written here yet.','dim');
     var w=whereOf(p); if(w&&!BY[p.type].props.some(function(pr){return pr.kind==='link'&&propPage(p,pr.key)===w;})) out('Found in '+linkTo(w),'dim');
-    var b=blanks(p).length; if(b&&!quiet) out(b+(b===1?' blank':' blanks')+' left. `fill` to be asked, `open` for the full page.','dim');
+    var b=blanks(p).length; if(b&&!quiet) out(b+(b===1?' blank':' blanks')+' left. `fill` to be asked, `blanks` to see where they are, `open` for the full page.','dim');
     bottom();
   }
+  function sayLine(p,text){var d=h('div',{cls:'ln say'}); d.appendChild(ent(label(p),short(p))); paint(d,': “'+text.replace(/^["“]|["”]$/g,'')+'”'); LOG.appendChild(d);}
   function talk(p){
     FOCUS=p.id; gap(); header(p);
     var g=gist(p); if(g) out(g);
     var lk=partVal(p,'Look'); if(lk) out(lk);
     var greet=p.type==='Character'?partVal(p,'Lines','Greeting'):partVal(p,'How the player meets them');
-    if(greet){ if(p.type==='Character'){var d=h('div',{cls:'ln say'}); d.appendChild(ent(label(p),short(p))); paint(d,': “'+greet.replace(/^["“]|["”]$/g,'')+'”'); LOG.appendChild(d);} else out(greet); }
+    if(greet){ if(p.type==='Character') sayLine(p,greet); else out(greet); }
     var want=partVal(p,'At a glance','Want'); if(want) out('What they want: '+want,'dim');
     var qs=allPages().filter(function(q){return q.type==='Quest'&&started(q)&&propPage(q,'giver')===p;}); if(qs.length) out('Has work for you: '+names(qs));
     var q0=starter(p);
     if(q0.length){ask(q0,'starter');}
-    else{var b=blanks(p).length; out((b?b+' more '+(b===1?'thing':'things')+' to learn about '+short(p)+': `fill`. ':'')+'`new quest` gives them a job to hand out.','dim'); bottom();}
+    else{out('`ask about <anything>` and write what they tell you. Type a line in "quotes" to put words in their mouth. `new quest` gives them a job to hand out.','dim'); bottom();}
+  }
+  function preview(p){   // only the words a player would actually read
+    gap(); out('As a player would read it','hd');
+    var none=function(what,cmd){out('('+what+' has no words yet: `'+cmd+'`)','dim');};
+    var s=scene(p); if(s) out(s); else none(short(p),'describe');
+    inside(p).forEach(function(x){
+      if(x.type==='Character'){var gr=partVal(x,'Lines','Greeting'); if(gr) sayLine(x,gr); else none(linkTo(x),'talk '+short(x));}
+      else if(x.type==='Creature'){var d=partVal(x,'At a glance','What it is doing when the player arrives'); if(d) out(linkTo(x)+': '+d); else none(linkTo(x),'examine '+short(x));}
+      else if(x.type==='Quest'){var hk=partVal(x,"The giver's hook"), gv=propPage(x,'giver'); if(hk){ if(gv) sayLine(gv,hk); else out('“'+hk+'” ('+linkTo(x)+')'); } else none(linkTo(x),'accept '+short(x));}
+      else if(isPlace(x)&&whereOf(x)===p){var sc=scene(x); if(sc) out(linkTo(x)+': '+sc); else none(linkTo(x),'go '+short(x));}
+    });
+    bottom();
   }
   function map(){
     gap(); out('Map','hd');
@@ -2893,20 +3069,43 @@ var PLAY=(function(){
     });
     out('`rules <name>` to read one and be asked its blanks, for example `rules combat`. ● finished, ◐ started.','dim'); bottom();
   }
-  function help(){
-    gap(); out('How this works','hd');
-    out('You walk through your own world. What is written shows up as the world; what is blank gets asked as you go. Every answer lands in the same pages as the forms'+(vaultOn()?' and the same notes in your vault.':'.'));
-    [['look','see where you are and who is here'],['go <place>','travel. A place that does not exist is made when you arrive'],['out','step back out to the place this one is in'],['back','return to where you just were'],
-     ['talk <name>','meet someone. A name nobody has is a new character'],['examine <thing>','read anything. Something unknown can be made on the spot'],
-     ['new <kind> <name>','make anything: `new quest`, `new creature`, `new weapon`, `new faction`…'],['fill','be asked the blanks of whatever you last looked at'],
-     ['change <word>','answer one question again, for example `change greeting`'],['rules <name>','the systems: `rules combat`, `rules levelling`'],
-     ['list <kind>','everything of one kind: `list quests`'],['map','every place, nested'],['open','the full wiki page of what you last looked at'],['clear','wipe the screen (nothing is deleted)']
-    ].forEach(function(r){out('`'+r[0]+'`  '+r[1]);});
-    out('While you are being asked something: type the answer, or `skip`, `stop`'+(sample?', or `ideas` for three suggestions.':'.'),'dim');
-    var d=h('div',{cls:'ln'}); d.appendChild(document.createTextNode('Colours: '));
-    CATS.forEach(function(c,i){ if(i) d.appendChild(document.createTextNode(' · ')); d.appendChild(h('span',{cls:'ent k-'+c,text:lower(CATNAME[c])})); });
-    d.appendChild(document.createTextNode(' · ')); d.appendChild(h('span',{cls:'ent k-miss',text:'not written yet'})); LOG.appendChild(d);
-    out('Tap any coloured word to see what it is and what you can do with it.','dim'); bottom();
+  function listBlanks(p){
+    var t=BY[p.type], all=blanks(p), by={}; all.forEach(function(q){by[q.sec]=(by[q.sec]||0)+1;});
+    gap(); out('Blanks on '+linkTo(p),'hd');
+    if(!all.length) return out('None. Every question here has an answer.','dim');
+    Object.keys(by).forEach(function(sec){out('`fill '+sec.toLowerCase()+'`  '+by[sec]+(by[sec]===1?' blank':' blanks'));});
+    out('`fill` on its own asks all '+all.length+' in order.','dim');
+  }
+  var HELP={
+    '':[['look','where you are and who is here'],['go <place>','travel. A place that does not exist is made when you arrive'],['talk <name>','meet someone. A name nobody has is a new character'],
+        ['examine <thing>','read anything. Something unknown can be made on the spot'],['new <kind> <name>','make anything: `new quest`, `new faction`, `new class`…'],
+        ['fill','be asked the blanks of whatever you last looked at'],['explore','be led to what this place is missing'],['undo','take back the last thing you wrote']],
+    moving:[['go <place>','travel there'],['out','step out to the place this one is in'],['back','return to where you just were'],['map','every place, nested'],['road to <place>','join this place to another, both ways'],
+        ['preview','read this place the way a player would, and see which words are missing'],['list <kind>','everything of one kind: `list quests`']],
+    making:[['new <kind> <name>','any of the '+0+' kinds'],['new characters Ann, Bo, Cy','several at once, names only'],['go / talk / examine <new name>','makes it if it does not exist'],
+        ['explore','asks for what a place usually has and this one lacks'],['move <thing> here','re-home something to where you stand'],['give <quest> to <person>','set who hands it out'],
+        ['connect <thing>','link what you are looking at to something else, both ways'],['rules <name>','the system pages: `rules combat`, `rules magic`, `rules game overview`']],
+    writing:[['fill','every blank on the page, in order'],['fill <section>','only one part: `fill voice`'],['blanks','which parts still have blanks'],['change <word>','answer one question again: `change greeting`'],
+        ['add <word>','add to an answer without replacing it: `add look`'],['describe','write or rewrite the main description'],['table <word>','add, edit and remove lines in a table: `table rooms`'],
+        ['set <fact> <value>','`set level 12`, `set rarity rare`, `set playable yes`'],['status draft','Idea, Draft or Final'],['alias <name>','another name it goes by'],['rename <new name>','rename the page and fix every link to it'],
+        ['note <text>','keep a loose thought on the page'],['question <text>','park something undecided under Open questions']],
+    people:[['talk <name>','meet them'],['ask about <topic>','write what they say about anything'],['"A line in quotes"','after talking to someone, puts words in their mouth'],['new quest','the last person you spoke to hands it out'],['fight <creature>','be asked how the fight goes'],['accept <quest>','be walked through the quest']],
+    session:[['undo','take back the last answer'],['today','everything you touched this session'],['wonder','a question no template asks'],['open','the full wiki page'],['save log','keep this session as a note in the vault'],['links off','stop turning known names into links'],['clear','wipe the screen (nothing is deleted)']]};
+  function help(topic){
+    topic=String(topic||'').toLowerCase().replace(/s$/,''); var key=Object.keys(HELP).filter(function(k){return k&&k.replace(/s$/,'')===topic;})[0]||(topic==='all'?'all':'');
+    gap(); out(key&&key!=='all'?'Help: '+key:'How this works','hd');
+    if(!key) out('You walk through your own world. What you have written shows up as the world; what is blank gets asked as you go. Nothing is invented for you. Every answer lands in the same pages as the forms'+(vaultOn()?' and the same notes in your vault.':'.'));
+    (key==='all'?Object.keys(HELP):[key]).forEach(function(k){ if(key==='all'&&k) out(k.charAt(0).toUpperCase()+k.slice(1),'hd'); HELP[k].forEach(function(r){out('`'+r[0]+'`  '+r[1].replace('any of the 0 kinds','any of the '+kinds().length+' kinds'));}); });
+    if(!key){
+      out('More: `help moving` · `help making` · `help writing` · `help people` · `help session` · `help all`','dim');
+      out('While you are being asked something: type the answer, or `skip`, or `stop`. Start a line with / to do something else first, like /look, then you are brought back.','dim');
+      out('Names of things you have made turn into links as you write. New Capitalised Names are pointed out so you can make them.','dim');
+      var d=h('div',{cls:'ln'}); d.appendChild(document.createTextNode('Colours: '));
+      CATS.forEach(function(c,i){ if(i) d.appendChild(document.createTextNode(' · ')); d.appendChild(h('span',{cls:'ent k-'+c,text:CATNAME[c].toLowerCase()})); });
+      d.appendChild(document.createTextNode(' · ')); d.appendChild(h('span',{cls:'ent k-miss',text:'not written yet'})); LOG.appendChild(d);
+      out('Tap any coloured word to see what it is and what you can do with it.','dim');
+    }
+    bottom();
   }
 
   /* ---- being asked ---- */
@@ -2914,14 +3113,20 @@ var PLAY=(function(){
     queue=queue.filter(Boolean); if(!queue.length){ if(after) after(); return; }
     A={mode:'ask',q:queue,i:0,why:why,after:after,n:0}; show();
   }
-  function show(){
-    var q=A.q[A.i]; A.opts=null; FOCUS=q.p.id; gap();
-    out(wording(q),'ask');
-    var t=BY[q.p.type], tp=tipFor(t,q.k==='prop'?q.key:q.label)||(q.k!=='field'&&q.k!=='prop'?tipFor(t,q.sec):''); if(tp) out(tp,'dim');
-    if(q.cur&&q.k!=='table') out('Now: '+q.cur,'dim');
+  function show(fresh){
+    var q=A.q[A.i]; FOCUS=q.p.id;
+    if(q.k==='row'&&fresh!==false){A.row=[]; A.col=firstCol(q);}
+    gap(); out(wording(q),'ask');
+    var t=BY[q.p.type], rowstart=q.k==='row'&&A.col===firstCol(q);
+    var tk=q.si+'|'+q.pi, tp=''; A.tipped=A.tipped||{};
+    if(q.k==='prop') tp=tipFor(t,q.key); else if(q.k==='field') tp=tipFor(t,q.label); else if(q.k==='text'||q.k==='list') tp=q.custom?'':(tipFor(t,q.label)||tipFor(t,q.sec));
+    else if((q.k==='cell'||rowstart)&&!A.tipped[tk]){tp=tipFor(t,q.sec); A.tipped[tk]=1;}
+    if(tp) out(tp,'dim');
+    if(q.cur&&q.k!=='row') out('Now: '+q.cur+(q.append?'  (what you type is added to it)':''),'dim');
     if(q.k==='prop'&&q.pk==='link') out('Type a name. One that does not exist yet is remembered as a loose end.','dim');
     if(q.k==='list') out('Several? Separate them with ;','dim');
-    out((A.q.length>1?(A.i+1)+' of '+A.q.length+' · ':'')+(q.k==='table'?'`done` when there are no more lines':'`skip`')+' · `stop`'+(sample?' · `ideas`':''),'dim');
+    if(rowstart) out('Each line has: '+q.cols.filter(function(c){return c!=='#';}).join(', ')+'. You are asked one at a time.'+(q.cur?' There '+(q.cur==='1 line'?'is':'are')+' '+q.cur+' already.':''),'dim');
+    out((A.q.length>1?(A.i+1)+' of '+A.q.length+' · ':'')+(q.k==='row'?'`done` when there are no more lines · ':'')+'`skip` · `stop`','dim');
     chips(); bottom();
   }
   function next(){
@@ -2932,71 +3137,90 @@ var PLAY=(function(){
     var b=blanks(p).length; gap();
     out((a.n?'Written down. ':'')+(b?b+' more '+(b===1?'blank':'blanks')+' on '+linkTo(p)+' whenever you want them: `fill`.':linkTo(p)+' has no blanks left.'),'dim'); bottom();
   }
-  function put(q,text){
-    var p=q.p, s=p.st; s.vals=s.vals||{};
-    if(q.k==='field'){var v=(s.vals[q.si]=s.vals[q.si]||{}); (v[q.pi]=v[q.pi]||{})[q.name]=text;}
-    else if(q.k==='text') (s.vals[q.si]=s.vals[q.si]||{})[q.pi]=text;
-    else if(q.k==='list') (s.vals[q.si]=s.vals[q.si]||{})[q.pi]=text.split(/\s*;\s*|\n/).map(function(x){return x.replace(/^[-*]\s*/,'').trim();}).filter(Boolean).join('\n');
-    else if(q.k==='table'){
-      var vv=(s.vals[q.si]=s.vals[q.si]||{}), rows=(vv[q.pi]||[]).filter(rowFilled), r=text.split('|').map(function(c){return c.trim();});
-      while(r.length<q.cols.length) r.push(''); if(r.length>q.cols.length) r=r.slice(0,q.cols.length-1).concat([r.slice(q.cols.length-1).join(' | ')]);
-      rows.push(r); vv[q.pi]=rows;
-    }else if(q.k==='prop'){
-      if(q.pk==='link'){var hit=seek(text)[0], ex=pix()[clean(text).toLowerCase()]; s.props[q.key]=ex?label(ex):(hit&&seek(text).length===1?label(hit):text.replace(/^\[\[|\]\]$/g,''));}
-      else s.props[q.key]=text;
-    }
-    A.n++; commit(p);
+  function setProp(p,pr,text){   // true when it could be set
+    var s=p.st;
+    if(pr.kind==='check'){ if(!/^(y|yes|true|on|n|no|false|off)$/i.test(text)) return false; s.props[pr.key]=/^(y|yes|true|on)$/i.test(text); return true; }
+    if(pr.kind==='link'){var f=seek(text), ex=pix()[clean(text).toLowerCase()]; s.props[pr.key]=ex?label(ex):(f.length===1?label(f[0]):text.replace(/^\[\[|\]\]$/g,'')); return true;}
+    if(pr.options){var o=pr.options.filter(function(x){return x.toLowerCase()===text.toLowerCase();})[0]||pr.options.filter(function(x){return x.toLowerCase().indexOf(text.toLowerCase())===0;})[0]; s.props[pr.key]=o||text; return true;}
+    s.props[pr.key]=text; return true;
   }
-  function ideas(){
-    var q=A.q[A.i];
-    if(!sample){out('Ideas are not switched on here.','dim'); return;}
-    var p=q.p, t=BY[p.type], ctx=[], hp=here();
-    ['Game Overview','World Overview','Magic'].forEach(function(nm){var s=PAGES['s:'+nm]; if(s&&s!==p){var x=summary(BY[nm],s.st,1500); if(x) ctx.push('['+nm+']\n'+x);}});
-    if(hp&&hp!==p){var hs=summary(BY[hp.type],hp.st,1200); if(hs) ctx.push('['+hp.type+': '+label(hp)+']\n'+hs);}
-    var wait=out('Thinking of a few options…','dim');
-    var prompt='You are helping one person design their own single-player text-based RPG. They are stuck on one blank in their design notes and want options to react to.\n\n'
-      +'THEIR GAME SO FAR:\n'+(ctx.join('\n\n').slice(0,6000)||'Nothing written yet. Offer varied directions.')+'\n\n'
-      +'THE PAGE THEY ARE WRITING: '+t.name+(t.single?'':' called "'+short(p)+'"')+'\nALREADY ON THIS PAGE:\n'+(summary(t,p.st,2000)||'Nothing yet.')+'\n\n'
-      +'THE BLANK: '+q.sec+(q.label!==q.sec?' — '+q.label:'')+'\nIt was asked as: '+wording(q)+'\n\n'
-      +'Give exactly 3 different options for this blank, one per line. Each under 30 words, concrete, and consistent with everything above. Invent original names; never borrow from existing games, books or films. No numbering, no bullets, no preamble, no commentary.';
-    sample(prompt,{modelTier:'quick',cache:false}).then(function(r){
-      if(wait.parentNode) wait.parentNode.removeChild(wait);
-      if(!A||A.q[A.i]!==q) return;
-      var opts=String((r&&r.text)||'').split('\n').map(function(x){return x.replace(/^[\s\-*•\d.)]+/,'').trim();}).filter(Boolean).slice(0,3);
-      if(!opts.length){out('No ideas came back. Try again in a moment.','dim'); return;}
-      A.opts=opts;
-      opts.forEach(function(o,i){var d=h('div',{cls:'ln opt'}); d.appendChild(h('button',{type:'button',cls:'cmd',text:String(i+1),onclick:function(){run(String(i+1),true);}})); d.appendChild(document.createTextNode(' '+o)); LOG.appendChild(d);});
-      out('Type a number to take one, or write your own.','dim'); chips(); bottom();
-    },function(e){
-      if(wait.parentNode) wait.parentNode.removeChild(wait);
-      if(e&&e.code==='not_granted') sample=null;
-      out('Ideas are not available right now.','dim'); chips();
-    });
+  function put(q,text){
+    var p=q.p, s=p.st, raw=text; s.vals=s.vals||{}; snap(p);
+    if(q.k!=='prop'&&q.k!=='tick') text=linkify(text,p);
+    if(q.k==='field'){var v=(s.vals[q.si]=s.vals[q.si]||{}); v[q.pi]=v[q.pi]||{}; v[q.pi][q.name]=text;}
+    else if(q.k==='text'){var vt=(s.vals[q.si]=s.vals[q.si]||{}), old=String(vt[q.pi]||'').replace(/\s+$/,''); vt[q.pi]=q.append&&old?old+'\n'+(q.prefix||'')+text:(q.prefix||'')+text;}
+    else if(q.k==='list'){var vl=(s.vals[q.si]=s.vals[q.si]||{}), items=text.split(/\s*;\s*|\n/).map(function(x){return x.replace(/^[-*]\s*/,'').trim();}).filter(Boolean).join('\n'), ol=String(vl[q.pi]||'').replace(/\s+$/,''); vl[q.pi]=q.append&&ol?ol+'\n'+items:items;}
+    else if(q.k==='cell'){ownRows(p,q.si,q.pi,partAt(q))[q.r][q.c]=text;}
+    else if(q.k==='tick'){var vc=(s.vals[q.si]=s.vals[q.si]||{}); vc[q.pi]=vc[q.pi]||[]; vc[q.pi][q.ix]=/^(y|yes|true)$/i.test(text);}
+    else if(q.k==='prop'){setProp(p,BY[p.type].props.filter(function(x){return x.key===q.key;})[0],text);}
+    else if(q.k==='note'){addExtra(p,q.sec,(q.prefix||'')+text);}
+    A.n++; commit(p);
+    if(q.k!=='prop'&&q.k!=='tick') noticed(raw,p);
+  }
+  function putRow(q,cells){
+    var p=q.p; snap(p); var rows=ownRows(p,q.si,q.pi,partAt(q)), r=q.cols.map(function(c,i){return c==='#'?String(rows.length+1):linkify(String(cells[i]||''),p);});
+    rows.push(r); A.n++; commit(p); noticed(cells.filter(Boolean).join('. '),p);
+  }
+  function stopAsking(){
+    var q=A.q[A.i], p=q.p, did=A.n, after=A.why==='table'?A.after:null; A=null; chips();
+    if(after) return after();
+    gap(); out((did?'Written down. ':'')+'Stopped. `fill` picks up where you left off with '+linkTo(p)+'.','dim');
   }
   function answering(text){
-    var low=text.toLowerCase(), q;
+    var low=text.toLowerCase(), q, n;
     if(A.mode==='pick'){
       if(!text||/^(stop|no|cancel|never mind|nevermind)$/.test(low)){A=null; chips(); out('Left as it was.','dim'); return;}
-      var n=parseInt(text,10), k=(n>=1&&n<=A.opts.length)?A.opts[n-1]:kindOf(text);
+      n=parseInt(text,10); var k=(n>=1&&n<=A.opts.length)?A.opts[n-1]:kindOf(text);
       if(!k||BY[k].single){out('That is not a kind of page I know. Tap one below, or `stop`.','dim'); return;}
       var then=A.then; A=null; chips(); return then(k);
     }
     if(A.mode==='name'){
-      if(!text||/^(stop|cancel|never mind|nevermind)$/.test(low)){A=null; chips(); out('Nothing made.','dim'); return;}
+      if(!text||/^(stop|skip|cancel|never mind|nevermind)$/.test(low)){var nn=A.none||'Nothing made.'; A=null; chips(); out(nn,'dim'); return;}
       var th=A.then; A=null; chips(); return th(text);
     }
+    if(A.mode==='confirm'){var yes=/^(y|yes|ok|sure)$/.test(low), t2=A.then; A=null; chips(); if(yes) return t2(); out('Left out.','dim'); return;}
+    if(A.mode==='table') return tableSay(text);
     q=A.q[A.i];
-    if(low==='stop'){var p=q.p, did=A.n; A=null; chips(); gap(); out((did?'Written down. ':'')+'Stopped. `fill` picks up where you left off with '+linkTo(p)+'.','dim'); return;}
-    if(low==='ideas') return ideas();
-    if(q.k==='table'){ if(!text||low==='done'||low==='skip') return next(); put(q,text); out('Line added. Another, or `done`.','dim'); return; }
+    if(low==='stop'){ if(q.k==='row'&&A.row&&A.row.some(Boolean)) putRow(q,A.row); return stopAsking(); }
+    if(q.k==='row'){
+      var first=firstCol(q);
+      if(low==='done'||(A.col===first&&(!text||low==='skip'))) return next();
+      if(text.indexOf('|')>=0&&A.col===first){var cells=text.split('|').map(function(c){return c.trim();}); if(first) cells.unshift(''); putRow(q,cells); out('Line added.','dim'); return show();}
+      A.row[A.col]=(!text||low==='skip')?'':text; A.col++;
+      if(A.col>=q.cols.length){putRow(q,A.row); out('Line added. Another, or `done`.','dim'); return show();}
+      return show(false);
+    }
     if(!text||low==='skip') return next();
-    if(A.opts&&/^[1-3]$/.test(text)&&A.opts[parseInt(text,10)-1]) text=A.opts[parseInt(text,10)-1];
+    if(q.k==='tick'||q.pk==='check'){ if(!/^(y|yes|true|n|no|false)$/.test(low)) return out('Yes or no?','dim'); }
     put(q,text); next();
+  }
+  /* ---- one table: its lines, numbered, to add to, edit or remove ---- */
+  function tableMenu(q){
+    var P=partAt(q), f=fixedOf(P).length, rows=rowsOf(q.p,q.si,q.pi,P).filter(function(r,i){return i<f||lineFilled(P,r);});
+    A={mode:'table',q:q}; gap(); out(linkTo(q.p)+' — '+q.sec,'hd'); out(P.cols.join(' | '),'dim');
+    var any=false; rows.forEach(function(r,i){ if(i>=f&&!lineFilled(P,r)) return; any=true; var d=h('div',{cls:'ln'}); d.appendChild(h('span',{cls:'dim',text:(i+1)+'. '})); paint(d,r.map(function(c){return String(c||'').trim()||'·';}).join(' | ')); LOG.appendChild(d); });
+    if(!any) out('No lines yet.','dim');
+    out('`add` a line · `edit <number>` · `remove <number>` · `done`','dim'); chips(); bottom();
+  }
+  function tableSay(text){
+    var q=A.q, P=partAt(q), f=fixedOf(P).length, m, low=text.toLowerCase(), rows;
+    if(!text||/^(done|stop|skip)$/.test(low)){A=null; chips(); return out('Table closed.','dim');}
+    if(low==='add') return ask([{p:q.p,k:'row',si:q.si,pi:q.pi,cols:P.cols,label:q.sec,sec:q.sec,cur:''}],'table',function(){tableMenu(q);});
+    if((m=/^(edit|change)\s+(\d+)$/.exec(low))){
+      rows=ownRows(q.p,q.si,q.pi,P); var r=parseInt(m[2],10)-1; if(!rows[r]) return out('There is no line '+m[2]+'.','dim');
+      var qs=[]; P.cols.forEach(function(c,ci){ if(c==='#'||(r<f&&ci===0)) return; qs.push({p:q.p,k:'cell',si:q.si,pi:q.pi,r:r,c:ci,label:(String(rows[r][r<f?0:firstCol({cols:P.cols})]||'').replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g,'$2')||'Line '+(r+1))+', '+lower(c),sec:q.sec,cur:String(rows[r][ci]||'').trim()}); });
+      return ask(qs,'table',function(){tableMenu(q);});
+    }
+    if((m=/^(remove|delete)\s+(\d+)$/.exec(low))){
+      rows=ownRows(q.p,q.si,q.pi,P); var x=parseInt(m[2],10)-1; if(!rows[x]) return out('There is no line '+m[2]+'.','dim');
+      snap(q.p); if(x<f) rows[x]=rows[x].map(function(c,i){return i?'':c;}); else rows.splice(x,1); if(P.cols[0]==='#') rows.forEach(function(r,i){r[0]=String(i+1);}); commit(q.p); return tableMenu(q);
+    }
+    out('`add`, `edit 2`, `remove 2` or `done`.','dim');
   }
 
   /* ---- making things ---- */
-  function infer(kind,focus){
-    var t=BY[kind], H=here(), props={};
+  function infer(kind,focus,H){
+    var t=BY[kind], props={};
     var zone=H?(H.type==='Zone'?H:propPage(H,'zone')):null, cont=H?(H.type==='Continent'?H:zone?propPage(zone,'continent'):null):null;
     t.props.forEach(function(pr){
       if(pr.kind!=='link') return;
@@ -3010,38 +3234,70 @@ var PLAY=(function(){
   }
   function addHere(place,p){   // a place with no slot for this kind of thing still remembers it
     var s=place.st, link=linkTo(p);
-    if(place.type==='Settlement'&&CATOF[p.type]==='person'){
-      var si=secIndex(BY.Settlement,'Who and what is here'), v=(s.vals[si]=s.vals[si]||{}); v[0]=(v[0]||[]).filter(rowFilled); v[0].push(['',link,'']);
-    }else{
-      var ex=String(s.extra||'');
-      s.extra=/^## Found here\s*$/m.test(ex)?ex.replace(/^## Found here\s*$/m,'## Found here\n- '+link):(ex.trim()?ex.replace(/\s+$/,'')+'\n\n':'')+'## Found here\n- '+link;
-    }
+    if(bodyText(place).indexOf('[['+label(p))>=0) return;
+    if(place.type==='Settlement'&&CATOF[p.type]==='person'){ownRows(place,secIndex(BY.Settlement,'Who and what is here'),0,BY.Settlement.sections[secIndex(BY.Settlement,'Who and what is here')].parts[0]).push(['',link,'']);}
+    else addExtra(place,'Found here','- '+link);
     commit(place);
   }
   function suggest(){var H=here(); return !H?['Zone','Continent','Settlement','Landmark','Dungeon','Raid']:H.type==='Continent'?['Zone','Settlement','Landmark','Dungeon','Raid','Continent']:['Settlement','Landmark','Dungeon','Zone','Raid','Continent'];}
   function pick(question,opts,then){A={mode:'pick',opts:opts,then:then}; gap(); out(question,'ask'); out('Tap one below, or type any kind of page ('+kinds().length+' kinds; `stop` to leave it).','dim'); chips(); bottom();}
+  function nameFor(kind,question,note){A={mode:'name',then:function(n){create(kind,n,note);}}; gap(); out(question,'ask'); out('Type its name. `skip` to leave it for now.','dim'); chips(); bottom();}
+  function make(kind,name){   // the page itself, linked to where you stand; no questions
+    var focus=FOCUS&&PAGES[FOCUS], H=here(), p=makePage(kind,{name:name,props:infer(kind,focus,H)});
+    commit(p); SESSION[p.id].made=true;
+    if(H&&levelOf(p)>levelOf(H)&&whereOf(p)!==H) addHere(H,p);
+    var k=name.toLowerCase(), src=MENT[k]&&PAGES[MENT[k]]; delete MENT[k];
+    if(src&&src!==p){snap(src); if(linkifyPage(src)) commit(src); else UNDO.pop();}
+    return p;
+  }
   function create(kind,name,note){
     name=String(name||'').trim().replace(/^["“]|["”]$/g,'');
     if(!kind) return pick('What is '+(name||'it')+'?',['Creature','Character','Weapon','Armour Piece','Accessory','Consumable or Material','Landmark','Quest','Lore Entry','Faction','Boss'],function(k){create(k,name,note);});
-    var t=BY[kind];
-    if(!name){A={mode:'name',then:function(n){create(kind,n,note);}}; gap(); out('A new '+kind.toLowerCase()+'. What is it called?','ask'); chips(); bottom(); return;}
+    if(!name) return nameFor(kind,'A new '+kind.toLowerCase()+'. What is it called?',note);
     var ex=pix()[name.toLowerCase()]; if(ex){out(linkTo(ex)+' already exists.','dim'); return isPlace(ex)?move(ex):examine(ex);}
-    var focus=FOCUS&&PAGES[FOCUS], H=here(), p=makePage(kind,{name:name,props:infer(kind,focus)});
-    commit(p);
-    if(H&&levelOf(p)>levelOf(H)&&whereOf(p)!==H) addHere(H,p);
+    var p=make(kind,name);
     gap(); out('✦ '+(note||'New '+kind.toLowerCase())+': '+linkTo(p)+(label(p)!==short(p)?'  ('+label(p).split(' - ')[0]+')':''),'ok');
-    var made=[]; Object.keys(p.st.props).forEach(function(k){var q=propPage(p,k); if(q) made.push(propLabel(k).toLowerCase()+' '+linkTo(q));}); if(made.length) out('Filled in for you: '+made.join(', ')+'.','dim');
+    var made=[]; Object.keys(p.st.props).forEach(function(k){var q=propPage(p,k); if(q) made.push(propLabel(k).toLowerCase()+' '+linkTo(q));}); if(made.length) out('Linked for you: '+made.join(', ')+'.','dim');
     FOCUS=p.id;
-    if(isPlace(p)){ if(HERE) TRAIL.push(HERE); HERE=p.id; store.set('rpgwiki-here',HERE); out('You walk until the map runs out, and '+short(p)+' is there because you say so.'); }
-    var q0=starter(p);
-    ask(q0,'starter',function(){
+    if(isPlace(p)&&!PAUSED.length){ if(HERE) TRAIL.push(HERE); HERE=p.id; store.set('rpgwiki-here',HERE); out('You walk until the map runs out, and '+short(p)+' is there because you say so.'); }
+    ask(starter(p),'starter',function(){
       var b=blanks(p).length; gap();
       out(linkTo(p)+' is in your wiki now. '+(b?b+' more blanks whenever you want them: `fill`.':''),'dim');
-      if(isPlace(p)) out('`look` to see it. `talk <name>`, `new creature` or `new quest` to start filling it with life.','dim');
+      if(isPlace(p)&&p.id===HERE) out('`look` to see it. `explore` to be asked who and what is here.','dim');
       bottom();
     });
   }
+  function createMany(kind,list){
+    var made=[], had=[];
+    list.forEach(function(n){var ex=pix()[n.toLowerCase()]; if(ex) had.push(ex); else made.push(make(kind,n));});
+    gap(); if(made.length) out('✦ '+made.length+' new: '+names(made),'ok'); if(had.length) out('Already there: '+names(had),'dim');
+    out('Names only for now. `examine <one>` then `fill`, or just walk into them.','dim');
+  }
   function move(p){ if(HERE&&HERE!==p.id) TRAIL.push(HERE); if(TRAIL.length>30) TRAIL.shift(); HERE=p.id; store.set('rpgwiki-here',HERE); look(); }
+  function explore(){
+    var p=here();
+    if(!p){
+      var r=roots();
+      if(!PAGES['s:Game Overview']||!started(PAGES['s:Game Overview'])) out('Before the first step: `rules game overview` asks what this game is. Or skip that and walk.','dim');
+      if(!r.length) return pick('You open your eyes. What kind of place are you standing in?',['Zone','Settlement','Continent','Landmark','Dungeon'],function(k){nameFor(k,'And what is this '+k.toLowerCase()+' called?');});
+      var todo=r.filter(function(x){return gapsOf(x).length||blanks(x).length;})[0]||r[0]; out('The map is open. Nearest unfinished ground: '+linkTo(todo)+'.','dim'); return move(todo);
+    }
+    var g=gapsOf(p);
+    if(g.length){var pickd=g[0]; return nameFor(pickd[0],pickd[2].replace(/\{n\}/g,short(p)));}
+    var pool=[p].concat(inside(p)).filter(function(x){return blanks(x).length;});
+    if(!pool.length){out('Everything in '+linkTo(p)+' is written. `wonder` asks something no template does, or walk on: `map`.','dim'); return;}
+    var thin=pool.filter(function(x){return starter(x).length;}), x=(thin.length?thin:pool)[Math.floor(Math.random()*(thin.length?thin:pool).length)];
+    gap(); out(x===p?'You stay where you are and look harder at '+linkTo(p)+'.':'Your attention settles on '+linkTo(x)+'.');
+    ask((starter(x).length?starter(x):blanks(x)).slice(0,3),'explore');
+  }
+  function wonder(){
+    var p=(FOCUS&&PAGES[FOCUS])||here(); if(!p) return out('Stand somewhere or look at something first.','dim');
+    var cat=catOf(BY[p.type]), list=SPARKS[cat]||SPARKS.other, used=(ASKED['w'+p.id]=ASKED['w'+p.id]||[]), left=list.filter(function(x){return used.indexOf(x)<0&&bodyText(p).indexOf(x)<0;});
+    if(!left.length) return out('I have run out of odd questions for '+linkTo(p)+'. Try it on something else.','dim');
+    var qn=left[Math.floor(Math.random()*left.length)]; used.push(qn);
+    A={mode:'name',none:'Passed.',then:function(ans){snap(p); addExtra(p,'Notes','- **'+qn+'** '+linkify(ans,p)); commit(p); out('Kept as a note on '+linkTo(p)+'.','dim'); noticed(ans,p);}};
+    gap(); out(short(p)+'. '+qn,'ask'); out('Nothing on the page asks this. Your answer is kept under Notes. `skip` to pass.','dim'); chips(); bottom();
+  }
 
   /* ---- commands ---- */
   function echo(text){LOG.appendChild(h('div',{cls:'ln you',text:'> '+text})); bottom();}
@@ -3053,65 +3309,206 @@ var PLAY=(function(){
     var k=clean(arg).toLowerCase(), list=TYPES.filter(function(t){return t.single;});
     return list.filter(function(t){return t.name.toLowerCase()===k;})[0]||list.filter(function(t){return t.name.toLowerCase().indexOf(k)===0;})[0]||list.filter(function(t){return t.name.toLowerCase().indexOf(k)>=0;})[0]||null;
   }
+  function findPart(p,words,everything){   // the question on a page that a word points at
+    var k=words.toLowerCase(), all=blanks(p,everything!==false);
+    return all.filter(function(x){return x.label.toLowerCase()===k;})[0]||all.filter(function(x){return x.label.toLowerCase().indexOf(k)>=0||(x.key||'').replace(/_/g,' ').indexOf(k)>=0;})[0]||all.filter(function(x){return x.sec.toLowerCase().indexOf(k)>=0;})[0]||null;
+  }
+  function findSec(p,words){var t=BY[p.type], k=words.toLowerCase(), i=-1; t.sections.forEach(function(S,si){var n=(S.title||t.name).toLowerCase(); if(i<0&&n===k) i=si;}); if(i<0) t.sections.forEach(function(S,si){var n=(S.title||t.name).toLowerCase(); if(i<0&&n.indexOf(k)>=0) i=si;}); return i;}
+  function rehome(p,H){   // true when something changed
+    var props=infer(p.type,null,H), ch=false; snap(p);
+    Object.keys(props).forEach(function(k){ if(p.st.props[k]!==props[k]){p.st.props[k]=props[k]; ch=true;} });
+    if(ch) commit(p); else UNDO.pop();
+    dirty(); if(whereOf(p)!==H){addHere(H,p); ch=true;}
+    return ch;
+  }
+  function connect(a,b){[[a,b],[b,a]].forEach(function(x){ if(bodyText(x[0]).indexOf('[['+label(x[1]))<0&&!BY[x[0].type].props.some(function(pr){return pr.kind==='link'&&propPage(x[0],pr.key)===x[1];})){snap(x[0]); appendTo(x[0],'Connections','- '+linkTo(x[1])); commit(x[0]);} });}
   function command(text){
-    var m=/^(\S+)\s*([\s\S]*)$/.exec(text), verb=m[1].toLowerCase(), arg=m[2].trim(), p, t;
+    var m=/^(\S+)\s*([\s\S]*)$/.exec(text), verb=m[1].toLowerCase(), arg=m[2].trim(), p, t, f=(FOCUS&&PAGES[FOCUS])||null, mm;
     if(/^(look|l)$/.test(verb)&&!arg) return look();
-    if(/^(help|\?|commands)$/.test(verb)) return help();
+    if(/^(help|\?|commands)$/.test(verb)) return help(arg);
     if(verb==='map') return map();
     if(verb==='clear'){LOG.textContent=''; return out('The screen is clear. Nothing was deleted.','dim');}
+    if(/^(explore|next|wander)$/.test(verb)&&!arg) return explore();
+    if(/^(wonder|spark|muse)$/.test(verb)) return wonder();
+    if(verb==='undo'){
+      var u=UNDO.pop(); if(!u||!PAGES[u.id]) return out('Nothing to take back.','dim');
+      PAGES[u.id].st=JSON.parse(u.st); commit(PAGES[u.id]); return out('Taken back: '+linkTo(PAGES[u.id])+' is as it was before your last change to it.','dim');
+    }
+    if(/^(today|recap|session)$/.test(verb)){
+      var ids=Object.keys(SESSION).filter(function(i){return PAGES[i];}); gap(); out('This session','hd');
+      if(!ids.length) return out('Nothing written yet.','dim');
+      var mk=ids.filter(function(i){return SESSION[i].made;}).map(function(i){return PAGES[i];}), ed=ids.filter(function(i){return !SESSION[i].made;}).map(function(i){return PAGES[i];});
+      if(mk.length) out('Made ('+mk.length+'): '+names(mk)); if(ed.length) out('Added to ('+ed.length+'): '+names(ed)); return;
+    }
+    if(verb==='links'&&/^(on|off)$/.test(arg)){store.set('rpgwiki-autolink',arg==='on'); return out(arg==='on'?'Names of things you have made turn into links as you write.':'What you write is kept exactly as typed.','dim');}
+    if(verb==='save'&&/^log$/.test(arg)){
+      if(!vaultOn()) return out('Connect your vault on the Tools tab and the log can be kept as a note.','dim');
+      var d=new Date(), nm='Meta/Play log/'+d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)+' '+('0'+d.getHours()).slice(-2)+('0'+d.getMinutes()).slice(-2)+'.md', ok=false;
+      try{ok=vault.write(nm,'```\n'+LOG.innerText.replace(/```/g,"'''")+'\n```\n');}catch(e){} if(ok){FILES[nm]=''; indexNotes();}
+      return out(ok?'Kept as '+nm:'The vault could not be written just now.','dim');
+    }
     if(/^(out|up|leave|exit)$/.test(verb)&&!arg){p=here(); if(!p) return out('You are already looking at the whole world.','dim'); var up=whereOf(p); if(up) return move(up); TRAIL.push(HERE); HERE=null; store.set('rpgwiki-here',null); return look();}
     if(verb==='back'&&!arg){ if(!TRAIL.length) return out('There is nowhere to go back to yet.','dim'); var id=TRAIL.pop(); HERE=PAGES[id]?id:null; store.set('rpgwiki-here',HERE); return look(); }
+    if(/^(road|path)$/.test(verb)){
+      p=here(); if(!p||!arg) return out('Stand in a place, then `road to <another place>`.','dim');
+      var q=one(arg,isPlace,'place'); if(q===null) return; if(!q) return out('No place called "'+clean(arg)+'" yet. `go '+named(arg)+'` makes it; then come back and lay the road.','dim');
+      if(q===p) return out('A road needs two ends.','dim'); connect(p,q); return out('A road now runs between '+linkTo(p)+' and '+linkTo(q)+'. Both pages say so.','ok');
+    }
     if(/^(go|goto|enter|walk|travel|visit|n|north|s|south|e|east|w|west)$/.test(verb)){
       if(!arg||/^(n|north|s|south|e|east|w|west)$/.test(verb)) return out('Go where? Places here have names, not compass points: `go <place>`.','dim');
       p=one(arg,isPlace,'place'); if(p===null) return; if(p) return move(p);
       var other=seek(arg)[0];
       if(other&&pix()[clean(arg).toLowerCase()]===other) return out(linkTo(other)+' is not a place you can walk into. Try `examine '+short(other)+'`.','dim');
-      var nm=named(arg); return pick('There is no place called '+titleCase(nm)+' yet. What kind of place is it?',suggest(),function(k){create(k,nm,'New '+k.toLowerCase());});
+      var nm2=named(arg); return pick('There is no place called '+titleCase(nm2)+' yet. What kind of place is it?',suggest(),function(k){create(k,nm2,'New '+k.toLowerCase());});
+    }
+    if(/^(ask)$/.test(verb)&&(mm=/^(?:(.+?)\s+)?about\s+(.+)$/i.exec(arg))){
+      p=mm[1]?one(mm[1],function(x){return CATOF[x.type]==='person';},'person'):(f&&CATOF[f.type]==='person'?f:null);
+      if(!p) return out('Ask whom? `talk <name>` first, or `ask <name> about <topic>`.','dim');
+      var topic=mm[2].replace(/[?.]$/,''), sec=p.type==='Character'?'What they sell, teach, or know':'Notes';
+      FOCUS=p.id; return ask([{p:p,k:'text',si:secIndex(BY[p.type],sec),pi:0,label:'On '+topic,sec:sec,append:true,prefix:'- **On '+linkify(topic,p)+':** ',custom:'You ask '+short(p)+' about '+topic+'. What do they tell you?'}].map(function(x){ if(x.si<0){return {p:p,k:'note',label:x.label,sec:'Notes',prefix:x.prefix,custom:x.custom};} return x; }),'ask');
     }
     if(/^(talk|speak|greet|ask|meet)$/.test(verb)){
       if(!arg) return out('Talk to whom? `talk <name>`. A name nobody has yet becomes a new character.','dim');
-      p=one(arg,function(x){return CATOF[x.type]==='person';},'person'); if(p===null) return; if(p) return talk(p);
+      p=one(arg.replace(/^to\s+/i,''),function(x){return CATOF[x.type]==='person';},'person'); if(p===null) return; if(p) return talk(p);
       var o2=pix()[clean(arg).toLowerCase()]; if(o2) return out(linkTo(o2)+' does not talk back. Try `examine '+short(o2)+'`.','dim');
       return create('Character',named(arg),'Someone new steps out of the crowd');
     }
+    if(/^(preview|playtest|read)$/.test(verb)&&(verb!=='read'||!arg)){p=arg?one(arg,isPlace,'place'):here(); if(!p) return out('Stand in a place first: `go <place>`.','dim'); return preview(p);}
     if(/^(examine|x|inspect|read|look)$/.test(verb)){
       if(!arg){p=target(''); return p&&examine(p);}
-      p=one(arg,null,'thing'); if(p===null) return; if(p) return examine(p);
+      p=one(arg.replace(/^at\s+/i,''),null,'thing'); if(p===null) return; if(p) return examine(p);
       t=single(arg); if(t&&clean(arg).length>3) return rules(t);
       return create(null,named(arg));
     }
-    if(/^(new|make|create|add)$/.test(verb)){
+    if(/^(new|make|create)$/.test(verb)){
       if(!arg) return pick('Make what?',['Zone','Settlement','Character','Creature','Quest','Weapon','Dungeon','Boss','Landmark','Faction','Lore Entry'],function(k){create(k,'');});
       var w=arg.split(/\s+/), kind=null, rest='';
-      for(var n=Math.min(4,w.length);n>=1&&!kind;n--){var k=kindOf(w.slice(0,n).join(' ')); if(k&&(n>1||!BY[k].single)){kind=k; rest=w.slice(n).join(' ');}}
-      if(kind) return create(kind,rest.replace(/^(called|named)\s+/i,''));
+      for(var n=Math.min(4,w.length);n>=1&&!kind;n--){var k=kindOf(w.slice(0,n).join(' ')); if(k&&!BY[k].single){kind=k; rest=w.slice(n).join(' ');}}
+      if(kind){
+        rest=rest.replace(/^(called|named)\s+/i,'').replace(/^:\s*/,'');
+        var many=rest.split(/\s*[,;]\s*|\n/).map(function(x){return x.trim();}).filter(Boolean);
+        return many.length>1?createMany(kind,many):create(kind,rest);
+      }
       return create(null,arg);
     }
+    if(verb==='blanks'){p=target(arg); return p&&listBlanks(p);}
     if(/^(fill|more|continue)$/.test(verb)){
-      p=target(arg); if(!p) return;
-      var q=blanks(p); if(!q.length) return out(linkTo(p)+' has no blanks left. `change <word>` to answer something again.','dim');
-      return ask(q,'fill');
+      p=arg?one(arg,null,'thing'):target(''); if(p===null) return;
+      var only=null;
+      if(!p&&arg){p=f||here(); only=p?findSec(p,arg):-1; if(!p||only<0) return out('Nothing and no section is called "'+arg+'". `blanks` shows the sections.','dim');}
+      if(!p) return;
+      var qf=blanks(p,false,only); if(!qf.length) return out((only!=null?'That part of ':'')+linkTo(p)+' has no blanks left. `change <word>` to answer something again.','dim');
+      return ask(qf,'fill');
     }
-    if(/^(change|edit|redo|set)$/.test(verb)){
+    if(/^(fight|battle|attack)$/.test(verb)){
+      p=arg?one(arg,function(x){return CATOF[x.type]==='creature';},'creature'):(f&&CATOF[f.type]==='creature'?f:null); if(p===null) return;
+      if(!p) return arg?create('Creature',named(arg),'It comes out of nowhere'):out('Fight what? `fight <creature>`.','dim');
+      var secs=p.type==='Boss'?['Entrance paragraph','Phases','The turn in the final phase','What it does to companions']:['Senses','Numbers','Pattern','The tell'], qq=[]; secs.forEach(function(sn){var si=secIndex(BY[p.type],sn); if(si>=0) qq=qq.concat(blanks(p,false,si));});
+      gap(); header(p); out(linkTo(p)+' turns to face you.'); if(!qq.length) return out('Every part of this fight is written. `examine` to read it.','dim'); return ask(qq,'fill');
+    }
+    if(/^(accept|quest)$/.test(verb)&&arg){
+      p=one(arg,function(x){return x.type==='Quest';},'quest'); if(p===null) return; if(!p) return create('Quest',named(arg));
+      examine(p,true); var qa=blanks(p); if(!qa.length) return out('This quest is fully written.','dim'); return ask(qa,'fill');
+    }
+    if(/^(describe|write)$/.test(verb)){
+      p=arg?one(arg,null,'thing'):(here()||f); if(!p) return out('Describe what? Stand somewhere or `describe <thing>`.','dim');
+      var sc=(SCENE[p.type]||[])[0], hit=sc?blanks(p,true).filter(function(x){return x.sec===sc[0]&&(!sc[1]||x.name===sc[1]);})[0]:blanks(p,true)[0];
+      return hit?ask([hit],'change'):out('There is nothing to describe on that page.','dim');
+    }
+    if(/^(change|edit|redo)$/.test(verb)||(/^(add|append)$/.test(verb)&&arg)){
       if(!arg) return out('Change what? Use a word from the question, for example `change greeting`.','dim');
-      p=(FOCUS&&PAGES[FOCUS])||here(); if(!p) return out('Look at something first.','dim');
-      var k2=arg.toLowerCase(), hit=blanks(p,true).filter(function(x){return x.label.toLowerCase().indexOf(k2)>=0||(x.key||'').replace(/_/g,' ').indexOf(k2)>=0;})[0]||blanks(p,true).filter(function(x){return x.sec.toLowerCase().indexOf(k2)>=0;})[0];
-      if(!hit) return out('Nothing on '+linkTo(p)+' is called that. `examine` shows what is there.','dim');
-      if(hit.k==='table') return out('Tables are easier to change on the page itself: `open`.','dim');
-      return ask([hit],'change');
+      p=f||here(); if(!p) return out('Look at something first.','dim');
+      var hc=findPart(p,arg.replace(/^to\s+/i,''));
+      if(!hc) return out('Nothing on '+linkTo(p)+' is called that. `examine` shows what is there.','dim');
+      if(hc.k==='row'||hc.k==='cell') return tableMenu({p:p,si:hc.si,pi:hc.pi,sec:hc.sec});
+      if(/^(add|append)$/.test(verb)&&(hc.k==='text'||hc.k==='list')) hc.append=true;
+      return ask([hc],'change');
     }
-    if(/^(rules?|systems?)$/.test(verb)){ if(!arg) return listRules(); t=single(arg); if(!t) return out('No rule page is called that. `rules` lists them.','dim'); return rules(t); }
+    if(/^(table|rows|lines)$/.test(verb)){
+      p=f||here(); if(!p) return out('Look at something first.','dim');
+      var tabs=blanks(p,true).filter(function(x){return x.k==='row'||x.k==='cell';}), ht=arg?tabs.filter(function(x){return x.sec.toLowerCase().indexOf(arg.toLowerCase())>=0;})[0]:null, secs2={};
+      if(ht) return tableMenu({p:p,si:ht.si,pi:ht.pi,sec:ht.sec});
+      tabs.forEach(function(x){secs2[x.sec]=1;}); if(!Object.keys(secs2).length) return out(linkTo(p)+' has no tables.','dim');
+      gap(); out('Tables on '+linkTo(p),'hd'); Object.keys(secs2).forEach(function(s2){out('`table '+s2.toLowerCase()+'`');}); return;
+    }
+    if(verb==='set'||verb==='status'){
+      p=f||here(); if(!p) return out('Look at something first.','dim'); t=BY[p.type];
+      if(verb==='status'||/^status\b/i.test(arg)){
+        var sv=(verb==='status'?arg:arg.replace(/^status\s*/i,'')).toLowerCase(), so=['Idea','Draft','Final'].filter(function(x){return x.toLowerCase().indexOf(sv)===0;})[0];
+        if(!sv||!so) return out('`status idea`, `status draft` or `status final`. '+linkTo(p)+' is '+(p.st.status||'Idea')+'.','dim');
+        snap(p); p.st.status=so; commit(p); return out(linkTo(p)+' is now marked '+so+'.','ok');
+      }
+      var pr=null, val=''; t.props.forEach(function(x){var lab=x.key.replace(/_/g,' '); if(arg.toLowerCase().indexOf(lab)===0&&(!pr||lab.length>pr.key.length)){pr=x; val=arg.slice(lab.length).replace(/^\s*(=|:|to\s)?\s*/i,'');}});
+      if(!pr){ if(!t.props.length) return out(linkTo(p)+' has no facts to set.','dim'); return out('Facts on '+linkTo(p)+': '+t.props.map(function(x){return '`set '+x.key.replace(/_/g,' ')+' …`';}).join(' · ')+' · `status …`','dim'); }
+      if(!val) return ask(blanks(p,true).filter(function(x){return x.k==='prop'&&x.key===pr.key;}),'change');
+      snap(p); if(!setProp(p,pr,val)){UNDO.pop(); return out('Yes or no: `set '+pr.key.replace(/_/g,' ')+' yes`.','dim');}
+      commit(p); var shown=pr.kind==='check'?(p.st.props[pr.key]?'yes':'no'):pr.kind==='link'?'[['+p.st.props[pr.key]+']]':String(p.st.props[pr.key]);
+      return out(linkTo(p)+' — '+propLabel(pr.key).toLowerCase()+': '+shown,'ok');
+    }
+    if(/^(alias|aka)$/.test(verb)){
+      p=f||here(); if(!p||BY[p.type].single||!arg) return out('Look at something, then `alias <another name for it>`.','dim');
+      snap(p); var al=String(p.st.aliases||'').split(',').map(function(x){return x.trim();}).filter(Boolean); if(al.map(function(x){return x.toLowerCase();}).indexOf(arg.toLowerCase())<0) al.push(arg); p.st.aliases=al.join(', '); commit(p);
+      return out(linkTo(p)+' also answers to "'+arg+'".','ok');
+    }
+    if(verb==='rename'){
+      p=f||here(); if(!p||BY[p.type].single||!arg) return out('Look at something, then `rename <its new name>`.','dim');
+      t=BY[p.type]; var old=label(p), oldShort=short(p), sp=splitName(t,old), num=sp.num||p.num||null, code=codeOf(t), title=namingOn()?titleCase(safeName(arg)):safeName(arg), neu=(num&&code)?old.split(' - ')[0]+' - '+title:title;
+      if(!title) return out('That name has nothing usable in it.','dim');
+      var clash=pix()[neu.toLowerCase()]||pix()[title.toLowerCase()]; if(clash&&clash!==p) return out(linkTo(clash)+' already has that name.','dim');
+      var wasAuto=p.auto, drop={}; drop[oldShort.toLowerCase()]=1; drop[old.toLowerCase()]=1;
+      var res=doRename([{p:p,old:old,neu:neu,num:num,show:title,also:[oldShort],drop:drop,noAlias:true}]); p.auto=wasAuto;
+      p.st.aliases=String(p.st.aliases||'').split(',').map(function(x){return x.trim();}).filter(function(x){return x&&x.toLowerCase()!==oldShort.toLowerCase()&&x.toLowerCase()!==old.toLowerCase()&&x.toLowerCase()!==title.toLowerCase();}).concat(neu!==title?[title]:[]).join(', ');
+      commit(p); return out(oldShort+' is now '+linkTo(p)+'. '+(res.linked?res.linked+(res.linked===1?' other page':' other pages')+' had links fixed. ':'')+(res.left&&res.left.length?'The old note could not be renamed in the vault, so it is still there beside the new one.':''),'ok');
+    }
+    if(/^(note|jot)$/.test(verb)||/^(question|todo|undecided)$/.test(verb)){
+      p=f||here(); if(!p) return out('Stand somewhere or look at something first, so the note has a home.','dim');
+      if(!arg) return out('`'+verb+' <what you want to keep>`','dim');
+      snap(p); if(/^(note|jot)$/.test(verb)) addExtra(p,'Notes','- '+linkify(arg,p)); else appendTo(p,'Open questions','- '+linkify(arg,p)); commit(p);
+      out('Kept on '+linkTo(p)+(/^(note|jot)$/.test(verb)?' under Notes.':' under Open questions.'),'ok'); return noticed(arg,p);
+    }
+    if(/^(move|put|place)$/.test(verb)&&(mm=/^(.+?)\s+(?:(here)|(?:to|in|into|at)\s+(.+))$/i.exec(arg))){
+      p=one(mm[1],null,'thing'); if(p===null) return; if(!p) return out('Nothing called "'+clean(mm[1])+'" yet.','dim');
+      var H=mm[2]?here():one(mm[3],isPlace,'place'); if(H===null) return; if(!H) return out(mm[2]?'You are not standing anywhere. `go <place>` first.':'No place called "'+clean(mm[3])+'".','dim');
+      if(H===p) return out('It is already itself.','dim');
+      return out(rehome(p,H)?linkTo(p)+' now belongs to '+linkTo(H)+'.':linkTo(p)+' was already there.','ok');
+    }
+    if(verb==='give'&&(mm=/^(.+?)\s+to\s+(.+)$/i.exec(arg))){
+      p=one(mm[1],null,'thing'); if(p===null) return; var who=one(mm[2],null,'thing'); if(who===null) return;
+      if(!p||!who) return out('Both need to exist first: `give <quest or item> to <someone>`.','dim');
+      t=BY[p.type]; snap(p);
+      if(t.props.some(function(x){return x.key==='giver';})&&CATOF[who.type]==='person'){p.st.props.giver=label(who); commit(p); return out(linkTo(who)+' now hands out '+linkTo(p)+'.','ok');}
+      if(t.props.some(function(x){return x.key==='source';})){p.st.props.source=linkTo(who); commit(p); return out(linkTo(p)+' now comes from '+linkTo(who)+'.','ok');}
+      UNDO.pop(); connect(p,who); return out(linkTo(p)+' and '+linkTo(who)+' are now connected.','ok');
+    }
+    if(/^(connect|link)$/.test(verb)&&arg){
+      mm=/^(.+?)\s+(?:to|and|with)\s+(.+)$/i.exec(arg); var a=mm?one(mm[1],null,'thing'):(f||here()), b=one(mm?mm[2]:arg,null,'thing'); if(a===null||b===null) return;
+      if(!a||!b) return out('Both need to exist first. `connect <thing>` links it to what you last looked at.','dim'); if(a===b) return out('That is the same thing.','dim');
+      connect(a,b); return out(linkTo(a)+' and '+linkTo(b)+' now point at each other.','ok');
+    }
+    if(/^(rules?|systems?|game|world)$/.test(verb)){ if(verb==='game'&&!arg) arg='game overview'; if(verb==='world'&&!arg) arg='world overview'; if(!arg) return listRules(); t=single(arg); if(!t) return out('No rule page is called that. `rules` lists them.','dim'); return rules(t); }
     if(/^(list|all)$/.test(verb)||(/^(quests|people|places|creatures|items|lore)$/.test(verb)&&!arg)){
       var word=(arg||verb).toLowerCase().replace(/^all\s+/,''), cat={quests:'quest',people:'person',places:'place',creatures:'creature',items:'item',lore:'lore',things:'item',factions:'group'}[word], kn=kindOf(word);
       var list=allPages().filter(function(x){return started(x)&&!BY[x.type].single&&(kn?x.type===kn:cat?catOf(BY[x.type])===cat:false);});
       if(!kn&&!cat) return out('List what? For example `list quests`, `list characters`, `list places`.','dim');
       gap(); out((kn||CATNAME[cat])+' ('+list.length+')','hd');
-      return out(list.length?names(list.sort(function(a,b){return label(a).localeCompare(label(b));})):'None yet. `new '+lower(kn||word.replace(/s$/,''))+'` makes the first.',list.length?'':'dim');
+      return out(list.length?names(list):'None yet. `new '+(kn||word.replace(/s$/,'')).toLowerCase()+'` makes the first.',list.length?'':'dim');
     }
     if(verb==='open'){ p=target(arg); if(p) openTarget(p); return; }
+    /* a line in quotes after talking to someone is something they say */
+    if(/^["“]/.test(text)&&f&&f.type==='Character'){
+      var line=text.replace(/^["“]|["”]$/g,''), slot=!partVal(f,'Lines','Greeting')?'Greeting':!partVal(f,'Lines','Passing remark')?'Passing remark':null; snap(f);
+      if(slot){var si=secIndex(BY.Character,'Lines'), v=(f.st.vals[si]=f.st.vals[si]||{}); BY.Character.sections[si].parts.forEach(function(P,pi){ if(P.t==='fields'&&P.names.indexOf(slot)>=0){v[pi]=v[pi]||{}; v[pi][slot]=line;} });}
+      else addExtra(f,'More lines','- “'+line+'”');
+      commit(f); sayLine(f,line); return out('Kept as '+short(f)+'’s '+(slot?slot.toLowerCase():'extra line')+'.','dim');
+    }
     /* just a name: go there, talk to them, or look at it */
     p=seek(text); if(p.length===1||(p.length&&pix()[text.toLowerCase()])){p=p[0]; return isPlace(p)?move(p):CATOF[p.type]==='person'?talk(p):examine(p);}
     if(p.length>1) return out('Which one? '+names(p.slice(0,8)));
+    var home=f||here();
+    if(home&&text.split(/\s+/).length>=4){
+      A={mode:'confirm',then:function(){snap(home); addExtra(home,'Notes','- '+linkify(text,home)); commit(home); out('Kept on '+linkTo(home)+' under Notes.','ok'); noticed(text,home);}};
+      return out('That is not something I know how to do. Keep it as a note on '+linkTo(home)+'?','ask');
+    }
     out('I do not know how to "'+text+'". `help` lists what works here.','dim');
   }
   function rules(t){
@@ -3121,13 +3518,27 @@ var PLAY=(function(){
     var g=GUIDE[t.name]; if(g&&g.about&&!started(p)) out(g.about,'dim');
     ask(q,'fill');
   }
-  function run(text,fromTap){
-    text=String(text||'').replace(/\s+$/,'').replace(/^\s+/,''); hideTip(); dirty();
+  function resume(){
+    if(A||!PAUSED.length) return;
+    A=PAUSED.pop(); var q=A.q[A.i]; gap(); out('Back to '+linkTo(q.p)+'.','dim'); show(false);
+  }
+  function keepLog(){
+    var n=LOG.childNodes.length; while(n-->250) LOG.removeChild(LOG.firstChild);
+    var html=LOG.innerHTML; if(html.length>150000){var c=LOG.cloneNode(true); while(c.innerHTML.length>120000&&c.firstChild) c.removeChild(c.firstChild); html=c.innerHTML;}
+    store.set('rpgwiki-playlog',html);
+  }
+  function run(text,fromTap,asCommand){
+    text=String(text||'').replace(/\s+$/,'').replace(/^\s+/,''); hideTip(); dirty(); SUG=[];
     if(!text&&!A) return;
+    if(text&&HIST[HIST.length-1]!==text){HIST.push(text); if(HIST.length>50) HIST.shift();} HI=-1;
     echo(text||'(skip)');
-    try{ if(A) answering(text); else command(text); }
-    catch(e){ A=null; out('Something went wrong with that one: '+(e&&e.message||e),'warn'); }
-    chips(); bottom();
+    try{
+      var side=A&&(asCommand||/^\//.test(text));
+      if(side){ if(A.mode==='ask') PAUSED.push(A); A=null; command(text.replace(/^\//,'').trim()||'look'); }
+      else if(A) answering(text); else command(text.replace(/^\//,''));
+      if(!A) resume();
+    }catch(e){ A=null; out('Something went wrong with that one: '+(e&&e.message||e),'warn'); }
+    chips(); bottom(); keepLog();
     if(!fromTap&&UI) UI.inp.focus();
   }
 
@@ -3142,19 +3553,29 @@ var PLAY=(function(){
     if(!UI){
       LOG=h('div',{cls:'plog',id:'plog',role:'log','aria-live':'polite'});
       var inp=h('textarea',{id:'pin',rows:'1',autocomplete:'off',autocapitalize:'off',spellcheck:'false','aria-label':'Type a command or an answer',placeholder:'What do you do?'});
-      inp.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault(); var v=inp.value; inp.value=''; inp.style.height=''; run(v);} });
-      inp.addEventListener('input',function(){inp.style.height=''; inp.style.height=Math.min(120,inp.scrollHeight)+'px';});
-      var send=h('button',{type:'button',cls:'primary',id:'psend',text:'Send',onclick:function(){var v=inp.value; inp.value=''; inp.style.height=''; run(v,true);}});
+      var send=function(tap){var v=inp.value; inp.value=''; inp.style.height=''; run(v,tap);};
+      inp.addEventListener('keydown',function(e){
+        if(e.key==='Enter'&&!e.shiftKey){e.preventDefault(); return send(false);}
+        if((e.key==='ArrowUp'||e.key==='ArrowDown')&&HIST.length&&(HI>=0||!inp.value)){e.preventDefault(); HI=HI<0?HIST.length:HI; HI=Math.max(0,Math.min(HIST.length,HI+(e.key==='ArrowUp'?-1:1))); inp.value=HIST[HI]||''; }
+      });
+      inp.addEventListener('input',function(){inp.style.height=''; inp.style.height=Math.min(120,inp.scrollHeight)+'px'; suggestions();});
       UI={inp:inp,chips:h('div',{cls:'pchips',id:'pchips'}),stat:h('p',{cls:'pstat',id:'pstat',text:' '}),tip:h('div',{cls:'ptip',id:'ptip',hidden:'hidden'})};
-      var bar=h('div',{cls:'pbar'},UI.tip,UI.chips,h('div',{cls:'pline'},h('span',{cls:'pcaret','aria-hidden':'true',text:'>'}),inp,send),UI.stat);
+      var bar=h('div',{cls:'pbar'},UI.tip,UI.chips,h('div',{cls:'pline'},h('span',{cls:'pcaret','aria-hidden':'true',text:'>'}),inp,h('button',{type:'button',cls:'primary',id:'psend',text:'Send',onclick:function(){send(true);}})),UI.stat);
       box.appendChild(LOG); box.appendChild(bar);
-      LOG.addEventListener('click',hideTip);
+      LOG.addEventListener('click',tapLog);
       window.addEventListener('resize',fit);
-      out('RPG WIKI · PLAY','hd');
-      out('This is your world, played as a text adventure so that playing it writes it. Wherever you walk, the page gets filled in.');
-      out('`look` · `go <place>` · `talk <name>` · `examine <thing>` · `new <kind>` · `rules` · `help`','dim');
-      out('Coloured words are things in your world. Tap one to see what it is.','dim');
-      look();
+      var old=store.get('rpgwiki-playlog','');
+      if(old){
+        LOG.innerHTML=old;
+        Array.prototype.forEach.call(LOG.querySelectorAll('button.ent[data-n]'),function(b){b.className='ent k-'+catOfName(b.getAttribute('data-n'));});
+        gap(); out('— you are back —','dim'); look();
+      }else{
+        out('RPG WIKI · PLAY','hd');
+        out('This is your world, played as a text adventure so that playing it writes it. Wherever you walk, the page gets filled in. Nothing is made up for you.');
+        out('`look` · `go <place>` · `talk <name>` · `examine <thing>` · `new <kind>` · `explore` · `help`','dim');
+        out('Coloured words are things in your world. Tap one to see what it is.','dim');
+        look();
+      }
     }
     chips(); fit(); setTimeout(fit,60);
   }
