@@ -10,7 +10,11 @@ let win=null, cfg={};
 if(!SMOKE&&!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance',()=>{ if(win){ if(win.isMinimized()) win.restore(); win.focus(); } });
 
-ipcMain.on('vault-root',e=>{e.returnValue=SMOKE?(process.env.RPG_SMOKE_VAULT||null):(cfg.root||null);});
+/* With no folder chosen the world lives in the app's own folder, so nothing else needs installing. */
+function ownDir(){const d=path.join(app.getPath('documents'),'RPG Wiki Builder','World'); try{fs.mkdirSync(d,{recursive:true});}catch(e){} return d;}
+function isOwn(){ if(SMOKE) return process.env.RPG_SMOKE_OWN==='1'; try{return !(cfg.root&&fs.statSync(cfg.root).isDirectory());}catch(e){return true;} }
+ipcMain.on('vault-own',e=>{e.returnValue=isOwn();});
+ipcMain.on('vault-root',e=>{e.returnValue=SMOKE?(process.env.RPG_SMOKE_VAULT||null):(isOwn()?ownDir():cfg.root);});
 ipcMain.on('set-vault-root',(e,dir)=>{ if(!SMOKE){cfg.root=dir||null; writeCfg(cfg);} e.returnValue=true; });
 ipcMain.on('pick-vault',e=>{
   const r=dialog.showOpenDialogSync(win,{title:'Choose your Obsidian vault folder',properties:['openDirectory'],defaultPath:cfg.root||app.getPath('documents')});

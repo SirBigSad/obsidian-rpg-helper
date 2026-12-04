@@ -20,7 +20,8 @@ module.exports=function makeBridge(o){   // o: {fs, path, getRoot(), setRoot(dir
     }
   }
   return {
-    vaultName(){const r=o.getRoot(); try{return r&&fs.statSync(r).isDirectory()?path.basename(r):'';}catch(e){return '';}},
+    vaultName(){const r=o.getRoot(); try{return r&&fs.statSync(r).isDirectory()?(o.isOwn&&o.isOwn()?'This PC':path.basename(r)):'';}catch(e){return '';}},
+    vaultKind(){return o.isOwn&&o.isOwn()?'own':'folder';},
     pickVault(){const dir=o.pickDir(); if(dir) o.setRoot(dir); o.later(()=>{ if(typeof window!=='undefined'&&window.__vaultPicked) window.__vaultPicked(dir?path.basename(dir):''); });},
     forgetVault(){o.setRoot(null);},
     listVault(){const root=o.getRoot(), out=[]; if(root) walk(root,'',out,0); return JSON.stringify(out.sort());},

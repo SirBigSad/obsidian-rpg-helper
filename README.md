@@ -4,6 +4,10 @@ Fills out the **RPG World Wiki** Obsidian vault one small step at a time. Pick a
 
 **Three ways to run it, all the same page:** the Claude artifact, the Android app (`RPGWikiBuilder.apk`) and the Windows app (`RPGWikiBuilder-Setup.exe` to install, or `RPGWikiBuilder.exe` to run without installing). All three are under Releases. The phone and PC apps read and write your vault folder directly; point both at the same synced vault and they share everything.
 
+**No Obsidian needed.** With nothing chosen, the phone and PC apps keep the whole world in their own folder (`Documents/RPG Wiki Builder/World` on a PC), as the same Markdown notes. Tools has a button to use a folder of your own instead, such as an Obsidian vault, and to switch back.
+
+**Phone and PC sync** through one private GitHub repository (Tools, Sync phone and PC). Each device keeps a full copy and works offline. A sync brings down what changed elsewhere, sends up what changed here as one commit, and carries deletions both ways (removed notes are copied to `.trash` first). A note changed on both devices keeps both versions, the spare marked "(other version…)". Level and quests cross over too. If a sync would remove more than a quarter of the notes on either side it stops and asks. The access token stays on the device and is sent only to api.github.com. Sync runs when the app opens, every few minutes while it is open, from the Sync now button, or with `sync` in Play.
+
 - A **Next step** card always suggests one thing to do, in a sensible order.
 - **57 forms**: every template in the vault (zones, races, factions, quests, dungeons, raids, bosses, weapons, classes and so on) and every one-off page (Game Overview, World Overview, Magic and the rule pages under Systems).
 - A new page is a name and a few short answers. Everything else sits under **Go deeper** and is optional.

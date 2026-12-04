@@ -272,6 +272,8 @@ html.desktop body{padding-top:32px}
 html.desktop body::before{content:"RPG Wiki Builder";position:fixed;top:0;left:0;right:0;height:32px;z-index:60;background:var(--field);border-bottom:1px solid var(--line);color:var(--muted);font-size:.78rem;font-weight:600;line-height:32px;padding-left:14px;-webkit-app-region:drag;-webkit-user-select:none;user-select:none}
 html.desktop .crumbs{top:32px}
 @media (min-width:1000px){html.desktop .tabs{top:32px} html.desktop .tabs::before{content:"";padding:0 0 4px}}
+.warnline{color:var(--warn);font-size:.9rem;margin:0}
+ol.steps{margin:0;padding-left:20px;font-size:.9rem;color:var(--muted);display:flex;flex-direction:column;gap:6px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -666,7 +668,58 @@ function makeNames(kit,kind,count,rng){   // kit: {first,sur,place,item} as text
   return out;
 }
 function safeName(n){return String(n||'').replace(/[\\\/:*?"<>|#^\[\]]/g,'').trim();}
-if(typeof module!=='undefined') module.exports={makeNames:makeNames,kitPieces:kitPieces,splitList:splitList,soundAlike:soundAlike,xpCurve:xpCurve,bandTable:bandTable,fight:fight,itemBudget:itemBudget,goldPlan:goldPlan,dropOdds:dropOdds,parseMarkdown:parseMarkdown,hashText:hashText,buildMarkdown:buildMarkdown,partOut:partOut,sectionFilled:sectionFilled,anyFilled:anyFilled,safeName:safeName};
+/* ---- syncing between devices: the pure parts ---- */
+function utf8Bytes(str){
+  if(typeof TextEncoder!=='undefined') return new TextEncoder().encode(String(str));
+  var s=unescape(encodeURIComponent(String(str))), b=new Uint8Array(s.length); for(var i=0;i<s.length;i++) b[i]=s.charCodeAt(i); return b;
+}
+function sha1Hex(bytes){   // plain SHA-1, so it works where the browser's own is not offered
+  var n=bytes.length, total=((n+8)>>6)+1, w=new Uint32Array(total*16), i, j;
+  for(i=0;i<n;i++) w[i>>2]|=bytes[i]<<(24-(i%4)*8);
+  w[n>>2]|=0x80<<(24-(n%4)*8); w[total*16-2]=Math.floor(n/0x20000000); w[total*16-1]=(n<<3)>>>0;
+  var h0=0x67452301,h1=0xEFCDAB89,h2=0x98BADCFE,h3=0x10325476,h4=0xC3D2E1F0, x=new Uint32Array(80);
+  for(i=0;i<total;i++){
+    for(j=0;j<16;j++) x[j]=w[i*16+j];
+    for(j=16;j<80;j++){var v=x[j-3]^x[j-8]^x[j-14]^x[j-16]; x[j]=(v<<1)|(v>>>31);}
+    var a=h0,b=h1,c=h2,d=h3,e=h4,f,k,t;
+    for(j=0;j<80;j++){
+      if(j<20){f=(b&c)|(~b&d);k=0x5A827999;}else if(j<40){f=b^c^d;k=0x6ED9EBA1;}else if(j<60){f=(b&c)|(b&d)|(c&d);k=0x8F1BBCDC;}else{f=b^c^d;k=0xCA62C1D6;}
+      t=(((a<<5)|(a>>>27))+f+e+k+x[j])|0; e=d; d=c; c=(b<<30)|(b>>>2); b=a; a=t;
+    }
+    h0=(h0+a)|0; h1=(h1+b)|0; h2=(h2+c)|0; h3=(h3+d)|0; h4=(h4+e)|0;
+  }
+  return [h0,h1,h2,h3,h4].map(function(v){return ('00000000'+(v>>>0).toString(16)).slice(-8);}).join('');
+}
+function gitBlobSha(text){   // the id GitHub gives a file with exactly this text
+  var body=utf8Bytes(text), head=utf8Bytes('blob '+body.length+'\0'), all=new Uint8Array(head.length+body.length);
+  all.set(head,0); all.set(body,head.length); return sha1Hex(all);
+}
+/* What to do with every file, from three lists of path -> id: this device, GitHub, and how things stood after the last sync. */
+function syncPlan(local,remote,base){
+  var plan={same:[],pull:[],push:[],delLocal:[],delRemote:[],conflict:[]}, seen={};
+  Object.keys(local).concat(Object.keys(remote),Object.keys(base||{})).forEach(function(p){
+    if(seen[p]) return; seen[p]=1;
+    var L=local[p]||null, R=remote[p]||null, B=(base||{})[p]||null;
+    if(!L&&!R) return;
+    if(L===R) plan.same.push(p);
+    else if(B&&L===B) (R?plan.pull:plan.delLocal).push(p);
+    else if(B&&R===B) (L?plan.push:plan.delRemote).push(p);
+    else if(!L) plan.pull.push(p);
+    else if(!R) plan.push.push(p);
+    else plan.conflict.push(p);
+  });
+  Object.keys(plan).forEach(function(k){plan[k].sort();});
+  return plan;
+}
+function mergeGame(a,b){   // level and quests from two devices: nothing earned on either is lost
+  if(!a||!b) return a||b||null;
+  var out={}, k; for(k in a) out[k]=a[k];
+  out.xp=Math.max(a.xp||0,b.xp||0); out.answers=Math.max(a.answers||0,b.answers||0); out.sideDone=Math.max(a.sideDone||0,b.sideDone||0);
+  ['main','deeds'].forEach(function(m){var o={}; Object.keys(a[m]||{}).concat(Object.keys(b[m]||{})).forEach(function(x){o[x]=1;}); out[m]=o;});
+  var days={}; (a.days||[]).concat(b.days||[]).forEach(function(d){days[d]=1;}); out.days=Object.keys(days).sort().slice(-400);
+  return out;
+}
+if(typeof module!=='undefined') module.exports={gitBlobSha:gitBlobSha,sha1Hex:sha1Hex,utf8Bytes:utf8Bytes,syncPlan:syncPlan,mergeGame:mergeGame,makeNames:makeNames,kitPieces:kitPieces,splitList:splitList,soundAlike:soundAlike,xpCurve:xpCurve,bandTable:bandTable,fight:fight,itemBudget:itemBudget,goldPlan:goldPlan,dropOdds:dropOdds,parseMarkdown:parseMarkdown,hashText:hashText,buildMarkdown:buildMarkdown,partOut:partOut,sectionFilled:sectionFilled,anyFilled:anyFilled,safeName:safeName};
 </script>
 <script>
 (function(){
@@ -1093,13 +1146,13 @@ function renderHome(){
     if(vaultOn()){
       var n2=allPages().filter(function(p){return p.copied;}).length;
       box.appendChild(h('section',{cls:'card'},
-        h('div',{cls:'headrow'},h('h2',{text:'Vault: '+vault.name()}),h('span',{cls:'pill ok',text:n2+(n2===1?' page':' pages')})),
-        h('p',{cls:'hint',text:homeNote||'New pages are saved straight into this folder.'}),
-        h('button',{type:'button',text:'Read the vault again',onclick:function(){syncVault(); show(null);}})));
+        h('div',{cls:'headrow'},h('h2',{text:ownStore()?'Your world is kept in this app':'Vault: '+vault.name()}),h('span',{cls:'pill ok',text:n2+(n2===1?' page':' pages')})),
+        h('p',{cls:'hint',id:'homevault',text:(ownStore()?'Everything you write is saved as you go. ':(homeNote||'New pages are saved straight into this folder.')+' ')+(SYNC?(syncNote||('Syncing with '+SYNC.repo+(SYNC.last?', last '+ago(SYNC.last):'')+'.')):'Phone and PC can share it: Tools, Sync.')}),
+        SYNC?h('button',{type:'button',id:'homesync',text:syncBusy?'Syncing…':'Sync now',onclick:function(){runSync({});}}):(ownStore()?null:h('button',{type:'button',text:'Read the vault again',onclick:function(){syncVault(); show(null);}}))));
     }else{
       box.appendChild(h('section',{cls:'card'},
-        h('h2',{text:'Connect your Obsidian vault'}),
-        h('p',{cls:'hint',text:homeNote||'Choose the RPG World Wiki folder once. The app then reads the pages already in it and saves new ones straight into the right folder. No more copy and paste.'}),
+        h('h2',{text:'Choose where your world is kept'}),
+        h('p',{cls:'hint',text:homeNote||'Choose a folder once (an Obsidian vault works). The app then reads the pages already in it and saves new ones straight into the right folder. No more copy and paste.'}),
         h('button',{type:'button',text:'Choose the vault folder',onclick:function(){
           vault.pick().then(function(nm){ if(nm){homeNote=''; syncVault();} show(null); });}})));
     }
@@ -1128,6 +1181,7 @@ function renderToolsHome(){   // the Tools tab: everything that is not reading o
     var b=h('button',{type:'button',cls:'item',id:id,onclick:fn},g,pill!=null?h('span',{cls:'pill'+(attr==='warn'&&pill!=='0'?' mid':''),text:pill}):null);
     if(attr&&attr!=='warn') b.setAttribute('data-tool',attr); return b;
   };
+  box.appendChild(storageBox());
   var le=looseEnds(), n=le.missing.length+le.gaps.length+le.levels.length;
   box.appendChild(h('section',{cls:'card'},h('h2',{text:'Your world'}),
     row('openloose','Loose ends','Names with no page yet, gaps, and level ranges no zone covers.',String(n),function(){nav({v:'loose'});},'warn'),
@@ -1144,7 +1198,7 @@ function renderToolsHome(){   // the Tools tab: everything that is not reading o
 }
 function backupBox(){
   var body=h('div',{cls:'secbody'},
-    h('p',{cls:'hint',text:toolNote?toolNote:'Pages you start are kept on this device only until they are in your vault. A backup is one file with all of them.'}));
+    h('p',{cls:'hint',text:toolNote?toolNote:(ownStore()?'A backup is one file with every page, to keep somewhere else.':'Pages you start are kept on this device only until they are in your vault. A backup is one file with all of them.')}));
   body.appendChild(h('button',{type:'button',text:downloads?'Save a backup file':'Copy a backup',onclick:function(){
     var done=function(){toolNote=downloads?'Backup saved.':'Backup copied. Paste it somewhere safe.'; homeOpen.backup=true; show(null);};
     var fail=function(){toolNote='The backup was not saved.'; homeOpen.backup=true; show(null);};
@@ -1158,9 +1212,220 @@ function backupBox(){
     var r=new FileReader(); r.onload=function(){homeOpen.backup=true; restoreBackup(String(r.result));}; r.readAsText(f);
   });
   body.appendChild(h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'restore',text:'Restore from a backup file'})),file));
-  if(vaultOn()) body.appendChild(h('button',{type:'button',text:'Disconnect the vault',onclick:function(){vault.forget(); FILES={}; indexNotes(); homeNote=''; toolNote='The vault is disconnected. Connect it again on Home.'; show(null);}}));
   return group('Backup','backup','',body);
 }
+
+/* ================= sync: phone and PC share one world through a private GitHub repository ================= */
+var SYNC=store.get('rpgwiki-sync',null), syncBusy=false, syncNote='', syncAsk=null;
+var PLAYSTATE='Meta/App/play-state.json', TYPESFILE='Meta/App/page-types.json';
+function ownStore(){try{return !!(vault&&vault.own&&vault.own());}catch(e){return false;}}
+function deviceName(){return window.__desktop?'PC':'Phone';}
+function syncable(p){return !/(^|\/)\./.test(p)&&(/\.md$/i.test(p)||p===PLAYSTATE||p===TYPESFILE);}
+function saveSync(){store.set('rpgwiki-sync',SYNC);}
+function ghApi(method,path,body){
+  return fetch('https://api.github.com/repos/'+SYNC.repo+path,{method:method,headers:{'Authorization':'Bearer '+SYNC.token,'Accept':'application/vnd.github+json','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'})
+    .then(function(r){
+      if(r.status===204) return null;
+      return r.text().then(function(tx){
+        var j=null; try{j=tx?JSON.parse(tx):null;}catch(e){}
+        if(!r.ok){var er=new Error((j&&j.message)||('GitHub answered '+r.status)); er.status=r.status; throw er;}
+        return j;
+      });
+    },function(){var er=new Error('offline'); er.status=0; throw er;});
+}
+function b64ToText(b64){
+  var bin=atob(String(b64).replace(/\s+/g,'')), bytes=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+function textToB64(t){var b=utf8Bytes(t), s=''; for(var i=0;i<b.length;i++) s+=String.fromCharCode(b[i]); return btoa(s);}
+function syncWhy(e){
+  if(!e) return 'Something went wrong.';
+  if(e.status===0) return 'No connection to GitHub. Your work is safe here; sync again when you are online.';
+  if(e.status===401) return 'GitHub did not accept the access token. It may have expired or been mistyped.';
+  if(e.status===403) return 'The access token is not allowed to do that. It needs Contents: Read and write on this repository.';
+  if(e.status===404) return 'GitHub could not find '+SYNC.repo+' with this token. Check the name, and that the token covers this repository.';
+  return 'Sync stopped: '+(e.message||e);
+}
+function playStateText(){var g=store.get('rpgwiki-game',null); return g?JSON.stringify({v:1,game:{v:g.v,xp:g.xp,answers:g.answers,main:g.main,deeds:g.deeds,days:g.days,sideDone:g.sideDone||0}}):null;}
+function takePlayState(text){   // level and quests earned on the other device
+  try{
+    var r=JSON.parse(text), g=store.get('rpgwiki-game',null); if(!r||!r.game) return;
+    if(!g){g={v:1,xp:0,answers:0,main:{},deeds:{},ess:{},full:{},seen:{},side:{},bag:[],days:[],sideDone:0};}
+    var m=mergeGame(g,r.game); store.set('rpgwiki-game',m); if(typeof PLAY!=='undefined'&&PLAY.reload) PLAY.reload();
+  }catch(e){}
+}
+function localFiles(){   // path -> {text, sha} for everything that syncs
+  var out={}, ps=playStateText();
+  if(ps){var curPs=null; try{curPs=vault.read(PLAYSTATE);}catch(e){} if(curPs!==ps){try{vault.write(PLAYSTATE,ps);}catch(e2){}}}
+  var list=[]; try{list=JSON.parse(vault.list()||'[]');}catch(e3){}
+  list.concat([PLAYSTATE,TYPESFILE]).forEach(function(p){
+    if(out[p]||!syncable(p)) return; var t=null; try{t=vault.read(p);}catch(e){} if(t==null) return;
+    out[p]={text:t,sha:gitBlobSha(t)};
+  });
+  return out;
+}
+function forgetPage(path){   // a note removed elsewhere is removed here too
+  var k=path.toLowerCase(); allPages().forEach(function(p){ if(pathOf(p).toLowerCase()===k) delete PAGES[p.id]; });
+}
+function conflictPath(p){
+  var d=new Date(), tag=deviceName()+' '+d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)+' '+('0'+d.getHours()).slice(-2)+('0'+d.getMinutes()).slice(-2);
+  return p.replace(/(\.[A-Za-z]+)$/,' (other version, '+tag+')$1');
+}
+/* One sync. opts.force: go ahead even if many notes would be removed. opts.quiet: started by the app, not by you. */
+function ghSync(opts){
+  opts=opts||{};
+  if(!SYNC||!SYNC.repo||!SYNC.token) return Promise.resolve({off:true});
+  if(!vaultOn()) return Promise.resolve({error:'There is nowhere to keep the world on this device yet.'});
+  if(syncBusy) return Promise.resolve({busy:true});
+  syncBusy=true;
+  var vid=(ownStore()?'own:':'folder:')+vault.name(), base=(SYNC.vault===vid&&SYNC.base)||{}, head=null, treeSha=null, remote={}, local, plan, res={pulled:0,pushed:0,removedHere:0,removedThere:0,conflicts:[],failed:[]};
+  var done=function(r){syncBusy=false; return r;};
+  var step=(SYNC.branch?Promise.resolve():ghApi('GET','').then(function(r){SYNC.branch=r.default_branch||'main'; saveSync();}))
+  .then(function(){return ghApi('GET','/git/ref/heads/'+encodeURIComponent(SYNC.branch)).then(function(r){head=r.object.sha;},function(e){ if(e.status===404||e.status===409) head=null; else throw e; });})
+  .then(function(){   // an empty repository cannot take a commit through this door: give it its first file
+    if(head) return;
+    return ghApi('PUT','/contents/.rpgwiki',{message:'Start the world',content:textToB64('This repository holds a world written with RPG Wiki Builder.\n'),branch:SYNC.branch})
+      .then(function(){return ghApi('GET','/git/ref/heads/'+encodeURIComponent(SYNC.branch));}).then(function(r){head=r.object.sha;});
+  })
+  .then(function(){return ghApi('GET','/git/commits/'+head);})
+  .then(function(c){treeSha=c.tree.sha; return ghApi('GET','/git/trees/'+treeSha+'?recursive=1');})
+  .then(function(t){
+    if(t.truncated) throw new Error('the repository is too large to read in one go');
+    (t.tree||[]).forEach(function(e){ if(e.type==='blob'&&syncable(e.path)) remote[e.path]=e.sha; });
+    local=localFiles(); var L={}; Object.keys(local).forEach(function(p){L[p]=local[p].sha;});
+    plan=syncPlan(L,remote,base);
+    var nl=Object.keys(L).length, nr=Object.keys(remote).length;
+    if(!opts.force&&((plan.delLocal.length>5&&plan.delLocal.length>nl*0.25)||(plan.delRemote.length>5&&plan.delRemote.length>nr*0.25))){
+      var er=new Error('confirm'); er.confirm={here:plan.delLocal.length,there:plan.delRemote.length}; throw er;
+    }
+  })
+  .then(function(){   // bring down what changed elsewhere; a note changed on both sides keeps both versions
+    var jobs=plan.pull.map(function(p){return {p:p};}).concat(plan.conflict.map(function(p){return {p:p,both:true};})), i=0, pushExtra=[];
+    var one=function(){
+      if(i>=jobs.length) return Promise.resolve();
+      var j=jobs[i++];
+      return ghApi('GET','/git/blobs/'+remote[j.p]).then(function(b){
+        var text=b.encoding==='base64'?b64ToText(b.content):String(b.content||'');
+        if(j.p===PLAYSTATE){takePlayState(text); var merged=playStateText()||text; try{vault.write(PLAYSTATE,merged);}catch(e){} local[j.p]={text:merged,sha:gitBlobSha(merged)}; if(local[j.p].sha!==remote[j.p]) pushExtra.push(j.p); res.pulled++; return;}
+        if(j.both){
+          var cp=conflictPath(j.p), mine=local[j.p].text; var okc=false; try{okc=vault.write(cp,mine);}catch(e){}
+          if(!okc){res.failed.push(j.p); return;}
+          local[cp]={text:mine,sha:gitBlobSha(mine)}; pushExtra.push(cp); res.conflicts.push([j.p,cp]);
+        }
+        var ok=false; try{ok=vault.write(j.p,text);}catch(e2){}
+        if(!ok){res.failed.push(j.p); return;}
+        local[j.p]={text:text,sha:remote[j.p]}; FILES[j.p]=text; res.pulled++;
+      }).then(one);
+    };
+    var lanes=[]; for(var k=0;k<Math.min(5,jobs.length);k++) lanes.push(one());
+    return Promise.all(lanes).then(function(){
+      plan.delLocal.forEach(function(p){
+        var ok=false; try{ if(vault.remove){ try{vault.write('.trash/'+baseName(p)+'.md',local[p].text);}catch(e){} ok=!!vault.remove(p); } }catch(e2){}
+        if(ok){delete local[p]; delete FILES[p]; forgetPage(p); res.removedHere++;} else res.failed.push(p);
+      });
+      plan.push=plan.push.concat(pushExtra);
+    });
+  })
+  .then(function(){   // send up what changed here, as one commit
+    var entries=plan.push.map(function(p){return {path:p,mode:'100644',type:'blob',content:local[p].text};}).concat(plan.delRemote.map(function(p){return {path:p,mode:'100644',type:'blob',sha:null};}));
+    if(!entries.length) return;
+    var chunks=[], cur2=[], size=0; entries.forEach(function(e){var n=(e.content||'').length; if(cur2.length>=80||size+n>1500000){chunks.push(cur2); cur2=[]; size=0;} cur2.push(e); size+=n;}); chunks.push(cur2);
+    var t=treeSha, ch=Promise.resolve();
+    chunks.forEach(function(c){ch=ch.then(function(){return ghApi('POST','/git/trees',{base_tree:t,tree:c});}).then(function(r){t=r.sha;});});
+    return ch.then(function(){
+      var bits=[]; if(plan.push.length) bits.push(plan.push.length+' changed'); if(plan.delRemote.length) bits.push(plan.delRemote.length+' removed');
+      return ghApi('POST','/git/commits',{message:'Sync from '+deviceName()+': '+bits.join(', '),tree:t,parents:[head]});
+    }).then(function(c){return ghApi('PATCH','/git/refs/heads/'+encodeURIComponent(SYNC.branch),{sha:c.sha,force:false});})
+      .then(function(){res.pushed=plan.push.length; res.removedThere=plan.delRemote.length;});
+  })
+  .then(function(){
+    var nb={}; Object.keys(local).forEach(function(p){ if(res.failed.indexOf(p)<0) nb[p]=local[p].sha; });
+    res.failed.forEach(function(p){ if(base[p]) nb[p]=base[p]; });
+    SYNC.base=nb; SYNC.vault=vid; SYNC.last=Date.now(); SYNC.count=Object.keys(nb).length; saveSync();
+    if(res.pulled||res.removedHere){syncVault(); savePages(); if(typeof PLAY!=='undefined') PLAY.dirty();}
+    return done(res);
+  });
+  return step.catch(function(e){
+    if(e&&e.confirm) return done({confirm:e.confirm});
+    if(e&&e.status===422&&!opts.again){syncBusy=false; return ghSync({force:opts.force,quiet:opts.quiet,again:true});}   // the other device synced a moment ago: go round again
+    return done({error:syncWhy(e),status:e&&e.status});
+  });
+}
+function syncSummary(r){
+  if(r.off) return 'Sync is not set up.';
+  if(r.busy) return 'A sync is already running.';
+  if(r.error) return r.error;
+  if(r.confirm) return 'Sync stopped to check with you first.';
+  var b=[]; if(r.pulled) b.push(r.pulled+' brought down'); if(r.pushed) b.push(r.pushed+' sent up'); if(r.removedHere) b.push(r.removedHere+' removed here'); if(r.removedThere) b.push(r.removedThere+' removed on GitHub');
+  var s=b.length?'Synced: '+b.join(', ')+'.':'Synced. Everything was already the same.';
+  if(r.conflicts.length) s+=' '+r.conflicts.length+(r.conflicts.length===1?' note was':' notes were')+' changed on both devices; both versions are kept, the other marked "(other version…)".';
+  if(r.failed.length) s+=' '+r.failed.length+' could not be written here and will be tried again.';
+  return s;
+}
+function ago(t){var m=Math.round((Date.now()-t)/60000); return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago';}
+function runSync(opts){   // from a button: sync, then show what happened
+  syncNote='Syncing…'; syncAsk=null; if(TAB==='tools'&&STACK.length<=1) show(null);
+  return ghSync(opts).then(function(r){
+    syncAsk=r.confirm||null; syncNote=syncSummary(r);
+    if(!cur&&!(opts&&opts.quiet&&STACK.length>1)) show(STACK[STACK.length-1]||null);
+    return r;
+  });
+}
+function autoSync(){   // on opening, and now and then while open; never while you are in the middle of a page
+  if(!SYNC||SYNC.auto===false||!vaultOn()||syncBusy||cur||document.hidden) return;
+  ghSync({quiet:true}).then(function(r){
+    if(r.busy||r.off) return;
+    syncAsk=r.confirm||null; syncNote=r.confirm?'Sync needs you to check something: open Tools.':syncSummary(r);
+    if((r.pulled||r.removedHere||r.confirm)&&!cur&&STACK.length<=1) show(null);
+  });
+}
+function storageBox(){   // where the world is kept, and sharing it between devices
+  var sec=h('section',{cls:'card',id:'storagecard'},h('h2',{text:'Your world: where it is kept'}));
+  if(!vault){sec.appendChild(h('p',{cls:'hint',text:'Here on Claude, pages stay in this browser and you copy them out. The phone and PC apps keep the whole world themselves and can sync it between devices.'})); return sec;}
+  if(ownStore()){
+    sec.appendChild(h('p',{cls:'hint',text:'In this app, on this '+(window.__desktop?'PC':'phone')+'. Everything you write is saved as you go. No other app is needed.'}));
+    sec.appendChild(h('button',{type:'button',id:'usefolder',text:'Use a folder instead (for example an Obsidian vault)',onclick:function(){vault.pick().then(function(nm){ if(nm){homeNote=''; syncVault();} show(null); });}}));
+  }else if(vaultOn()){
+    sec.appendChild(h('p',{cls:'hint',text:'In the folder "'+vault.name()+'". If that is an Obsidian vault, Obsidian and this app see the same notes.'}));
+    sec.appendChild(h('button',{type:'button',id:'useown',text:'Keep it in the app instead',onclick:function(){vault.forget(); FILES={}; homeNote=''; syncVault(); indexNotes(); toolNote='Now kept in the app. The notes in the old folder are still there; sync or copy them across if you want them here.'; show(null);}}));
+  }else{
+    sec.appendChild(h('button',{type:'button',text:'Choose a folder to keep it in',onclick:function(){vault.pick().then(function(nm){ if(nm){homeNote=''; syncVault();} show(null); });}}));
+  }
+  sec.appendChild(h('h2',{text:'Sync phone and PC'}));
+  if(!SYNC){
+    sec.appendChild(h('p',{cls:'hint',text:'Both devices share one private GitHub repository. Each keeps a full copy, so you can write offline and sync later.'}));
+    var ol=h('ol',{cls:'steps'});
+    ['On github.com, make a new private repository. Any name, for example my-rpg-world.','Still on GitHub: Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token. Give it access to only that repository, and under Repository permissions set Contents to Read and write.','Paste the repository and the token below. Do the same once on the other device.'].forEach(function(t){ol.appendChild(h('li',{text:t}));});
+    sec.appendChild(ol);
+    var repo=h('input',{type:'text',id:'syncrepo',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'yourname/my-rpg-world'}), tok=h('input',{type:'password',id:'synctoken',autocomplete:'off',placeholder:'github_pat_…'});
+    sec.appendChild(h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'syncrepo',text:'Repository'})),repo));
+    sec.appendChild(h('div',{cls:'field'},h('div',{cls:'labrow'},h('label',{'for':'synctoken',text:'Access token'})),tok));
+    sec.appendChild(h('p',{cls:'hint',id:'syncmsg',text:syncNote||'The token is kept on this device only and is sent to GitHub and nowhere else.'}));
+    sec.appendChild(h('button',{type:'button',cls:'primary',id:'syncconnect',text:'Connect and sync',onclick:function(){
+      var m=/(?:github\.com[/:])?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(repo.value.trim()), tk=tok.value.trim();
+      if(!m||!tk){$('syncmsg').textContent='Both are needed: the repository as name/repository, and the token.'; return;}
+      SYNC={repo:m[1]+'/'+m[2],token:tk,auto:true,base:{}}; $('syncmsg').textContent='Connecting…';
+      ghSync({}).then(function(r){
+        if(r.error&&(r.status===401||r.status===403||r.status===404||r.status===0)){var why=r.error; SYNC=null; store.set('rpgwiki-sync',null); syncNote=why; show(null); return;}
+        saveSync(); syncAsk=r.confirm||null; syncNote=syncSummary(r); show(null);
+      });
+    }}));
+  }else{
+    sec.appendChild(h('p',{cls:'hint',id:'syncstate',text:'With '+SYNC.repo+(SYNC.last?' · last synced '+ago(SYNC.last)+' · '+(SYNC.count||0)+' notes':' · not synced yet')}));
+    if(syncNote) sec.appendChild(h('p',{id:'syncmsg',cls:/stopped|not accept|not allowed|could not|No connection/.test(syncNote)?'warnline':'hint',text:syncNote}));
+    if(syncAsk){
+      sec.appendChild(h('p',{cls:'warnline',text:'This sync would remove '+(syncAsk.here?syncAsk.here+' notes from this device':'')+(syncAsk.here&&syncAsk.there?' and ':'')+(syncAsk.there?syncAsk.there+' notes from GitHub':'')+', because they were deleted on the other side. Removed notes here go to the .trash folder; on GitHub they stay in the history.'}));
+      sec.appendChild(h('button',{type:'button',id:'syncforce',text:'Go ahead',onclick:function(){runSync({force:true});}}));
+    }
+    sec.appendChild(h('button',{type:'button',cls:'primary',id:'syncnow',text:syncBusy?'Syncing…':'Sync now',onclick:function(){runSync({});}}));
+    var au=h('input',{type:'checkbox',id:'syncauto'}); au.checked=SYNC.auto!==false; au.addEventListener('change',function(){SYNC.auto=au.checked; saveSync();});
+    sec.appendChild(h('div',{cls:'checkline'},au,h('label',{'for':'syncauto',text:'Sync by itself when the app opens and every few minutes'})));
+    sec.appendChild(h('button',{type:'button',id:'syncoff',text:'Stop syncing on this device',onclick:function(){SYNC=null; store.set('rpgwiki-sync',null); syncNote='Sync is off on this device. Nothing was deleted here or on GitHub.'; syncAsk=null; show(null);}}));
+  }
+  return sec;
+}
+setInterval(function(){ if(SYNC&&SYNC.last&&Date.now()-SYNC.last>9*60000) autoSync(); },60000);
+document.addEventListener('visibilitychange',function(){ if(!document.hidden&&SYNC&&(!SYNC.last||Date.now()-SYNC.last>5*60000)) autoSync(); });
 
 /* ================= the wiki: every page in the vault, readable ================= */
 var LINKKEY={zone:'Zone',starting_zone:'Zone',met_in:'Zone',continent:'Continent',homeland:'Continent',faction:'Faction',rival:'Faction',ally:'Faction',
@@ -1466,6 +1731,7 @@ function footer(box,path){
   box.appendChild(f);
 }
 function obsidianLink(path){
+  if(ownStore()) return null;
   var name=vaultOn()?vault.name():store.get('rpgwiki-vault','RPG World Wiki');
   return h('a',{cls:'btn',href:'obsidian://open?vault='+encodeURIComponent(name)+'&file='+encodeURIComponent(path.replace(/\.md$/i,'')),text:'Obsidian'});
 }
@@ -2819,7 +3085,7 @@ var PLAY=(function(){
     (SESSION[p.id]=SESSION[p.id]||{n:0}).n++;
     p.copied=false; p.fresh=false; p.t=Date.now(); dirty(); savePages();
     var r=savePage(p);
-    if(r==='ok'){indexNotes(); stat('Saved to your vault: '+label(p));}
+    if(r==='ok'){indexNotes(); stat((ownStore()?'Saved: ':'Saved to your vault: ')+label(p));}
     else if(r==='off') stat('Kept in the app: '+label(p));
     else if(r==='exists') stat('Kept in the app. A different note called '+label(p)+' is already in the vault, so it was not overwritten.',true);
     else stat('Kept in the app. The vault could not be written just now.',true);
@@ -3086,7 +3352,7 @@ var PLAY=(function(){
         ['set <fact> <value>','`set level 12`, `set rarity rare`, `set playable yes`'],['status draft','Idea, Draft or Final'],['alias <name>','another name it goes by'],['rename <new name>','rename the page and fix every link to it'],
         ['note <text>','keep a loose thought on the page'],['question <text>','park something undecided under Open questions']],
     people:[['talk <name>','meet them'],['chat','hold a conversation: what the player says, what they answer'],['ask about <topic>','write what they say about anything'],['"A line in quotes"','after talking to someone, puts words in their mouth'],['new quest','the last person you spoke to hands it out'],['fight <creature>','be asked how the fight goes'],['accept <quest>','be walked through the quest']],
-    session:[['journal','your level, the main quest and what this place still needs'],['deeds','what you have earned'],['take <thing>','carry it in your satchel so it is always a tap away; `satchel`, `drop`'],['1, 2, 3…','the numbered ways out of where you stand; `0` steps out'],['quiet','hide experience, quests and encounters; `quiet off` brings them back'],['undo','take back the last answer'],['later','questions you put aside while being asked'],['text bigger','or `text smaller`, `text large`…'],['today','everything you touched this session'],['wonder','a question no template asks'],['open','the full wiki page'],['save log','keep this session as a note in the vault'],['links off','stop turning known names into links'],['clear','wipe the screen (nothing is deleted)']]};
+    session:[['sync','share the world with your other device now'],['journal','your level, the main quest and what this place still needs'],['deeds','what you have earned'],['take <thing>','carry it in your satchel so it is always a tap away; `satchel`, `drop`'],['1, 2, 3…','the numbered ways out of where you stand; `0` steps out'],['quiet','hide experience, quests and encounters; `quiet off` brings them back'],['undo','take back the last answer'],['later','questions you put aside while being asked'],['text bigger','or `text smaller`, `text large`…'],['today','everything you touched this session'],['wonder','a question no template asks'],['open','the full wiki page'],['save log','keep this session as a note in the vault'],['links off','stop turning known names into links'],['clear','wipe the screen (nothing is deleted)']]};
   function help(topic){
     topic=String(topic||'').toLowerCase().replace(/s$/,''); var key=Object.keys(HELP).filter(function(k){return k&&k.replace(/s$/,'')===topic;})[0]||(topic==='all'?'all':'');
     gap(); out(key&&key!=='all'?'Help: '+key:'How this works','hd');
@@ -3805,6 +4071,7 @@ var PLAY=(function(){
     if(/^(rumours?|rumors?|heard)$/.test(verb)) return rumours();
     if(/^(find|search)$/.test(verb)) return arg.length>1?find(arg):out('Find what? `find <a word>`.','dim');
     if(verb==='progress') return progress();
+    if(verb==='sync'){ if(!SYNC) return out('Sync is not set up yet. Tools, Sync phone and PC.','dim'); out('Syncing with '+SYNC.repo+'…','dim'); ghSync({}).then(function(r){syncAsk=r.confirm||null; syncNote=syncSummary(r); dirty(); out(r.confirm?'Sync wants to remove a lot of notes and needs you to confirm: open Tools.':syncSummary(r),r.error||r.confirm?'warn':'ok'); if(r.conflicts) r.conflicts.forEach(function(c){out('Both versions kept: [['+baseName(c[0])+']] and [['+baseName(c[1])+']]. `merge` folds one into the other.','dim');}); hud(); side(); bottom();}); return; }
     if(verb==='later') return showLater(arg);
     if(verb==='follow') return follow(arg);
     if(verb==='journey') return journey();
@@ -4086,7 +4353,7 @@ var PLAY=(function(){
     hud(); side(); chips(); fit(); setTimeout(fit,60);
     if(window.matchMedia&&matchMedia('(pointer:fine)').matches) setTimeout(function(){ if(!$('play').hidden) UI.inp.focus(); },80);
   }
-  return {render:render,cat:catOfName,dirty:dirty,run:run,fit:fit};
+  return {render:render,cat:catOfName,dirty:dirty,run:run,fit:fit,reload:function(){G=store.get('rpgwiki-game',G); hud(); side();}};
 })();
 
 /* ================= ideas from Claude ================= */
@@ -4247,7 +4514,7 @@ function renderFinish(form){
   if(tipsOn()&&gd&&!cur.copied) form.appendChild(h('p',{cls:'tip',id:'donewhen',text:'This page is done when '+gd.done.charAt(0).toLowerCase()+gd.done.slice(1)}));
   var s=h('section',{cls:'card callout'},
     h('p',{cls:'eyebrow',text:cur.copied?(von?'In your vault':'Copied'):'Ready when you are'}),
-    h('h2',{text:von?(cur.copied?'Saved to your vault':'Save this page to your vault'):(cur.copied?'Now paste it into Obsidian':'Copy this page into your vault')}));
+    h('h2',{text:von?(cur.copied?(ownStore()?'Saved':'Saved to your vault'):(ownStore()?'Save this page':'Save this page to your vault')):(cur.copied?'Now paste it into Obsidian':'Copy this page into your vault')}));
   var ol=h('ol',{cls:'steps'});
   if(!von)
   (T.single?['Tap Copy page.','In Obsidian, open '+T.name+'.','Select everything in the note and paste over it.']
@@ -4448,7 +4715,7 @@ if(window.claude&&typeof window.claude.use==='function'){
   var pin=$('pin'), ae=document.activeElement;
   if(pin&&!$('play').hidden&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.length===1&&!(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) pin.focus();
 });
-window.claude.use('vault').then(function(v){ if(v){vault=v; if(vaultOn()) syncVault(); if(cur) renderStep(true); else show(STACK[STACK.length-1]);} },function(){});
+window.claude.use('vault').then(function(v){ if(v){vault=v; setTimeout(autoSync,1200); if(vaultOn()) syncVault(); if(cur) renderStep(true); else show(STACK[STACK.length-1]);} },function(){});
   window.claude.use('sample').then(function(s){ if(s){sample=s; if(cur) renderStep(true);} },function(){});
 }
 })();

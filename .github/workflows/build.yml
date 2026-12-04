@@ -195,7 +195,7 @@ jobs:
                       @JavascriptInterface
                       public String vaultName() {
                           Uri t = tree();
-                          if (t == null) return "";
+                          if (t == null) return "This phone";
                           String n = getPreferences(MODE_PRIVATE).getString("vaultName", "");
                           return n.isEmpty() ? "Vault" : n;
                       }
@@ -207,19 +207,33 @@ jobs:
                           }
                           getPreferences(MODE_PRIVATE).edit().remove("vault").remove("vaultName").apply();
                       }
+                      // "own": kept in the app's own folder. "folder": a folder you picked.
+                      @JavascriptInterface
+                      public String vaultKind() { return tree() == null ? "own" : "folder"; }
                       // every note in the vault, as paths like "1 World/Zones/Name.md"
                       @JavascriptInterface
                       public String listVault() {
                           JSONArray out = new JSONArray();
                           Uri t = tree();
                           if (t != null) walk(t, DocumentsContract.getTreeDocumentId(t), "", 0, out);
+                          else ownWalk(ownRoot(), "", 0, out);
                           return out.toString();
                       }
                       // "1" + the note's text, or "0" when there is no such note
                       @JavascriptInterface
                       public String readVaultFile(String path) {
                           Uri t = tree();
-                          if (t == null) return "0";
+                          if (t == null) {
+                              java.io.File f = ownFile(path);
+                              if (f == null || !f.isFile()) return "0";
+                              try (InputStream in = new java.io.FileInputStream(f)) {
+                                  ByteArrayOutputStream b = new ByteArrayOutputStream();
+                                  byte[] buf = new byte[8192];
+                                  int n;
+                                  while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+                                  return "1" + new String(b.toByteArray(), StandardCharsets.UTF_8);
+                              } catch (Exception e) { return "0"; }
+                          }
                           String id = find(t, path, false);
                           if (id == null) return "0";
                           try (InputStream in = getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(t, id))) {
@@ -234,7 +248,12 @@ jobs:
                       @JavascriptInterface
                       public boolean renameVaultFile(String path, String newName) {
                           Uri t = tree();
-                          if (t == null) return false;
+                          if (t == null) {
+                              java.io.File f = ownFile(path);
+                              if (f == null || !f.isFile() || newName == null || newName.isEmpty() || newName.contains("/") || newName.contains("\\")) return false;
+                              java.io.File to = new java.io.File(f.getParentFile(), newName);
+                              return !to.exists() && f.renameTo(to);
+                          }
                           String id = find(t, path, false);
                           if (id == null) return false;
                           try {
@@ -245,7 +264,8 @@ jobs:
                       @JavascriptInterface
                       public boolean deleteVaultFile(String path) {
                           Uri t = tree();
-                          if (t == null || path == null || !path.toLowerCase().endsWith(".md")) return false;
+                          if (path == null || !path.toLowerCase().endsWith(".md")) return false;
+                          if (t == null) { java.io.File f = ownFile(path); return f != null && f.isFile() && f.delete(); }
                           String id = find(t, path, false);
                           if (id == null) return false;
                           try {
@@ -256,7 +276,16 @@ jobs:
                       @JavascriptInterface
                       public boolean writeVaultFile(String path, String text) {
                           Uri t = tree();
-                          if (t == null) return false;
+                          if (t == null) {
+                              java.io.File f = ownFile(path);
+                              if (f == null) return false;
+                              try {
+                                  java.io.File dir = f.getParentFile();
+                                  if (dir != null && !dir.exists() && !dir.mkdirs()) return false;
+                                  try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(text.getBytes(StandardCharsets.UTF_8)); }
+                                  return true;
+                              } catch (Exception e) { return false; }
+                          }
                           try {
                               String id = find(t, path, false);
                               Uri doc;
@@ -282,6 +311,33 @@ jobs:
               }
 
               // the chosen vault folder, or null if none is chosen or access was taken away
+              // ---- the app's own folder, used until you pick one: nothing else needs installing ----
+              private java.io.File ownRoot() {
+                  java.io.File base = getExternalFilesDir(null);
+                  if (base == null) base = getFilesDir();
+                  java.io.File d = new java.io.File(base, "World");
+                  if (!d.exists()) d.mkdirs();
+                  return d;
+              }
+              private java.io.File ownFile(String path) {
+                  if (path == null || path.isEmpty() || path.startsWith("/") || path.contains("\\")) return null;
+                  for (String part : path.split("/")) if (part.equals("..") || part.equals(".") || part.isEmpty()) return null;
+                  try {
+                      java.io.File r = ownRoot(), f = new java.io.File(r, path);
+                      return f.getCanonicalPath().startsWith(r.getCanonicalPath() + java.io.File.separator) ? f : null;
+                  } catch (Exception e) { return null; }
+              }
+              private void ownWalk(java.io.File dir, String prefix, int depth, JSONArray out) {
+                  if (depth > 8) return;
+                  java.io.File[] kids = dir.listFiles();
+                  if (kids == null) return;
+                  for (java.io.File k : kids) {
+                      String name = k.getName();
+                      if (name.startsWith(".")) continue;
+                      if (k.isDirectory()) ownWalk(k, prefix + name + "/", depth + 1, out);
+                      else if (name.toLowerCase().endsWith(".md")) out.put(prefix + name);
+                  }
+              }
               private Uri tree() {
                   String s = getPreferences(MODE_PRIVATE).getString("vault", null);
                   if (s == null) return null;
