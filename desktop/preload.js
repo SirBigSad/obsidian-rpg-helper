@@ -12,3 +12,5 @@ window.Android=require('./vault-fs.js')({
   later:fn=>setTimeout(fn,0)
 });
 window.__desktop=true;
+try{document.documentElement.classList.add('desktop');}catch(e){}
+document.addEventListener('DOMContentLoaded',()=>document.documentElement.classList.add('desktop'));

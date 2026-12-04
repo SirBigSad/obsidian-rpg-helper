@@ -1,5 +1,5 @@
 /* RPG Wiki Builder for PC: one window showing the same page as the phone app and the Claude artifact. */
-const {app,BrowserWindow,ipcMain,dialog,shell,Menu}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,Menu,nativeTheme}=require('electron');
 const fs=require('fs'), path=require('path');
 const SMOKE=process.argv.includes('--smoke');
 const cfgFile=()=>path.join(app.getPath('userData'),'vault.json');
@@ -25,11 +25,22 @@ ipcMain.on('save-file',(e,name,text)=>{
 
 function back(){ if(win) win.webContents.executeJavaScript('window.__back&&window.__back()',true).catch(()=>{}); }
 function create(){
-  cfg=readCfg(); const b=cfg.bounds||{};
-  win=new BrowserWindow({width:b.width||820,height:b.height||940,x:b.x,y:b.y,minWidth:380,minHeight:560,backgroundColor:'#1e1e1e',show:!SMOKE,title:'RPG Wiki Builder',autoHideMenuBar:true,
+  cfg=readCfg(); if(cfg.layout!==2){delete cfg.bounds; cfg.layout=2;}   // the first wide layout: start at a size that shows it
+  const b=cfg.bounds||{}; nativeTheme.themeSource='dark';
+  win=new BrowserWindow({width:b.width||1320,height:b.height||880,x:b.x,y:b.y,minWidth:380,minHeight:560,backgroundColor:'#1e1e1e',show:false,title:'RPG Wiki Builder',autoHideMenuBar:true,
+    titleBarStyle:'hidden',titleBarOverlay:{color:'#1a1a1a',symbolColor:'#b3b3b3',height:32},
     icon:path.join(__dirname,'icon.png'),
     webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:false,sandbox:false,nodeIntegration:false,spellcheck:true}});
   Menu.setApplicationMenu(null);
+  if(!SMOKE) win.once('ready-to-show',()=>{ if(cfg.maximized) win.maximize(); win.show(); });
+  win.webContents.on('context-menu',(e,p)=>{   // right-click: what a PC app is expected to offer
+    const items=[];
+    (p.dictionarySuggestions||[]).slice(0,5).forEach(w=>items.push({label:w,click:()=>win.webContents.replaceMisspelling(w)}));
+    if(p.misspelledWord) items.push({label:'Add to dictionary',click:()=>win.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord)},{type:'separator'});
+    if(p.isEditable) items.push({role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'});
+    else if(p.selectionText&&p.selectionText.trim()) items.push({role:'copy'},{role:'selectAll'});
+    if(items.length) Menu.buildFromTemplate(items).popup({window:win});
+  });
   win.webContents.setWindowOpenHandler(({url})=>{ if(/^https?:/i.test(url)) shell.openExternal(url); return {action:'deny'}; });
   win.webContents.on('will-navigate',(e,url)=>{ if(!/^file:/i.test(url)){e.preventDefault(); if(/^https?:/i.test(url)) shell.openExternal(url);} });
   win.on('app-command',(e,cmd)=>{ if(cmd==='browser-backward') back(); });
@@ -42,7 +53,7 @@ function create(){
     else if(k.key==='F11'){e.preventDefault(); win.setFullScreen(!win.isFullScreen());}
     else if(c&&k.shift&&k.key.toLowerCase()==='i'&&!app.isPackaged){wc.toggleDevTools();}
   });
-  win.on('close',()=>{ if(!SMOKE&&!win.isMaximized()&&!win.isFullScreen()){cfg.bounds=win.getBounds(); writeCfg(cfg);} });
+  win.on('close',()=>{ if(SMOKE) return; cfg.maximized=win.isMaximized(); if(!win.isMaximized()&&!win.isFullScreen()) cfg.bounds=win.getBounds(); writeCfg(cfg); });
   win.loadFile(path.join(__dirname,'app','index.html'));
   if(SMOKE) smoke();
 }
@@ -66,6 +77,7 @@ function smoke(){
         var v=await window.claude.use('vault'); r.vault=!!v&&v.name();
         document.getElementById('tab-play').click(); await new Promise(function(f){setTimeout(f,800);});
         var inp=document.getElementById('pin'); inp.value='look'; inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); await new Promise(function(f){setTimeout(f,500);});
+        r.wide=[window.innerWidth,document.documentElement.className,getComputedStyle(document.getElementById('tabs')).position,getComputedStyle(document.getElementById('pside')).display,document.getElementById('pside').innerText.slice(0,80)];
         r.play=document.getElementById('plog').innerText.slice(-400); r.tabs=[].map.call(document.querySelectorAll('#tabs button'),function(b){return b.innerText.trim();}).join('|');
         return r; })()`,true).then(r=>{
           clearTimeout(t); console.log(JSON.stringify(r,null,1));
@@ -78,6 +90,7 @@ function smoke(){
           if(!r.renamed||!r.deleted||r.after.some(x=>/Smoke/.test(x))) bad.push('rename/delete');
           if(r.escape!=='0false') bad.push('escaped the vault: '+r.escape);
           if(r.vault!=='smoke-vault') bad.push('page vault '+r.vault);
+          if(r.wide[1].indexOf('desktop')<0||r.wide[2]!=='fixed'||r.wide[3]==='none'||!/Where you are/i.test(r.wide[4])) bad.push('wide layout '+JSON.stringify(r.wide));
           if(!/Play/.test(r.tabs)||r.play.indexOf('> look')<0||r.play.indexOf('Mistfen')<0) bad.push('play tab');
           if(bad.length) fail(bad.join('; ')); else {console.log('SMOKE OK'); app.exit(0);}
         }).catch(e=>fail(String(e)));

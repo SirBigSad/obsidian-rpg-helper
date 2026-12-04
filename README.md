@@ -51,4 +51,6 @@ Open **Releases**, tap `RPGWikiBuilder.apk`, then open it to install. A newer bu
 
 `desktop/` is a small Electron shell: `main.js` opens one window on the built page, `preload.js` gives the page `window.Android` (the same bridge the phone app has) and `vault-fs.js` is that bridge on the PC's file system. It cannot read or write outside the vault folder you pick. `node tests/desktop.js` checks the bridge against a real temporary folder. The build opens the real window against a throwaway vault and uses it (`electron . --smoke`) before packaging.
 
-Keys: Alt+Left or the mouse back button goes back, Ctrl + and Ctrl - zoom, Ctrl 0 resets, F11 is full screen. The app is not code-signed, so Windows shows a "Windows protected your PC" notice the first time: More info, then Run anyway.
+On a wide window the page lays itself out for a PC: the tabs become a sidebar, the Wiki and New indexes run in two columns, and Play gets a panel beside the console showing where you are, who is here, what you are looking at and your journal. The Windows app draws its own dark title bar and has a right-click menu with spelling suggestions.
+
+Keys: Ctrl 1 to 5 switch tabs, typing anywhere in Play goes to the console, Alt+Left or the mouse back button goes back, Ctrl + and Ctrl - zoom, Ctrl 0 resets, F11 is full screen. The app is not code-signed, so Windows shows a "Windows protected your PC" notice the first time: More info, then Run anyway.

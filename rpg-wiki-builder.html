@@ -217,6 +217,61 @@ button.cmd{display:inline;font:inherit;border:1px solid var(--line);background:v
 .tipacts{display:flex;flex-wrap:wrap;gap:6px}
 .tipacts button{min-height:38px;padding:4px 14px;font-size:.86rem}
 .tabs button{font-size:.86rem;padding:8px 4px}
+/* ---- a mouse and a wide window: sidebar, wider page, a panel beside the console ---- */
+@media (pointer:fine){
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#3a3a3a;border-radius:6px;border:2px solid transparent;background-clip:padding-box}
+  ::-webkit-scrollbar-thumb:hover{background:#4d4d4d;border:2px solid transparent;background-clip:padding-box}
+  ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+}
+@media (hover:hover){
+  button:not(:disabled){transition:filter .12s,background-color .12s,border-color .12s,color .12s}
+  button:not(:disabled):hover{filter:brightness(1.14)}
+  .tabs button:hover{color:var(--text);filter:none}
+  button.ent:hover{text-decoration-color:var(--k);filter:none}
+  button.cmd:hover{border-color:var(--accent);filter:none}
+}
+#pside{display:none}
+@media (min-width:1000px){
+  body{padding-left:216px}
+  main{max-width:880px;padding:26px 28px 28px}
+  .crumbs{margin:-26px -28px 0;padding:6px 20px}
+  .bar{margin:6px -28px -28px;padding:10px 28px 14px}
+  h1{font-size:1.7rem}
+  .tabs{position:fixed;left:0;top:0;bottom:0;width:216px;margin:0;padding:18px 10px 14px;flex-direction:column;gap:2px;border-top:0;border-right:1px solid var(--line);background:var(--field);z-index:20}
+  .tabs::before{content:"RPG Wiki Builder";font-weight:700;font-size:.98rem;color:var(--text);padding:2px 10px 14px;letter-spacing:.01em}
+  .tabs::after{content:"Ctrl 1–5 switch · Alt ← back";margin-top:auto;padding:8px 10px 0;font-size:.72rem;color:var(--faint,#666)}
+  .tabs button{flex:none;justify-content:flex-start;gap:8px;min-height:40px;padding:6px 12px;font-size:.92rem;border-top:0;border-radius:6px;color:var(--muted)}
+  .tabs button.on{color:var(--text);background:var(--accent-soft);border-top-color:transparent;box-shadow:inset 3px 0 0 var(--accent)}
+  .tabs button:hover{background:rgba(255,255,255,.05)}
+  main:has(#play:not([hidden])){max-width:1320px}
+  #play{display:grid;grid-template-columns:minmax(0,1fr) 320px;column-gap:16px;row-gap:8px;align-items:stretch}
+  #play[hidden]{display:none!important}
+  #play>.phud,#play>.plog,#play>.pbar{grid-column:1}
+  #pside{display:flex;flex-direction:column;gap:12px;grid-column:2;grid-row:1 / span 3;contain:size;overflow-y:auto;padding-right:2px}
+  #pside .scard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:.88rem}
+  #pside h3{margin:0;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  #pside .sname{font-family:Georgia,"Iowan Old Style","Times New Roman",serif;font-size:1.25rem;line-height:1.2}
+  #pside .srow{line-height:1.7}
+  #pside .slabel{color:var(--muted)}
+  #pside .squest{display:flex;gap:6px;align-items:baseline}
+  #pside .sxp{margin-left:auto;color:#e5c07b;font-size:.78rem;white-space:nowrap}
+  #pside button.ent{font-family:var(--mono);font-size:.84rem}
+  #pside .sbar{height:6px;border-radius:3px;background:var(--field);overflow:hidden}
+  #pside .sbar i{display:block;height:100%;background:var(--accent)}
+  .plog{font-size:.9rem;padding:16px 18px}
+  #wikibody:has(>section.card:nth-child(2)),#newbody:has(>section.card:nth-child(2)){display:block;columns:2;column-gap:16px}
+  #wikibody>section.card,#newbody>section.card{break-inside:avoid;margin:0 0 16px}
+  .item{min-height:40px;padding-top:6px;padding-bottom:6px}
+  main:has(#wiki:not([hidden]) #wikibody>section.card:nth-child(2)),main:has(#new:not([hidden])){max-width:1040px}
+  #pside .squest>span:first-child{flex:1 1 auto;min-width:0}
+  .phud .hq{display:none}
+}
+/* the Windows app draws its own title bar */
+html.desktop body{padding-top:32px}
+html.desktop body::before{content:"RPG Wiki Builder";position:fixed;top:0;left:0;right:0;height:32px;z-index:60;background:var(--field);border-bottom:1px solid var(--line);color:var(--muted);font-size:.78rem;font-weight:600;line-height:32px;padding-left:14px;-webkit-app-region:drag;-webkit-user-select:none;user-select:none}
+html.desktop .crumbs{top:32px}
+@media (min-width:1000px){html.desktop .tabs{top:32px} html.desktop .tabs::before{content:"";padding:0 0 4px}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -3693,7 +3748,7 @@ var PLAY=(function(){
       if(after>before){LOG.appendChild(h('div',{cls:'ln lvl',text:'▲ Level '+after+' — '+titleOf(after)})); try{navigator.vibrate&&navigator.vibrate([20,40,20]);}catch(e){}}
       if(lines.some(function(l){return /Main quest/.test(l[0]);})){var nx=MAIN.filter(function(m){return !G.main[m[0]];})[0]; if(nx) out('Next: '+nx[1],'dim');}
     }
-    GAIN=[]; saveGame(); hud();
+    GAIN=[]; saveGame(); hud(); side();
   }
   function hud(){
     if(!UI||!UI.hud) return; var q=quiet(); UI.hud.hidden=q; if(q||!G) return;
@@ -3703,6 +3758,36 @@ var PLAY=(function(){
     UI.hud.appendChild(h('span',{cls:'hlv',text:'Lv '+l+' '+titleOf(l)}));
     UI.hud.appendChild(h('span',{cls:'hbar','aria-label':Math.round(pct*100)+' percent to next level',text:new Array(n+1).join('▰')+new Array(9-n).join('▱')}));
     UI.hud.appendChild(h('span',{cls:'hq',text:(p?short(p)+' · ':'')+'◆ '+nq}));
+  }
+  function side(){   // beside the console on a wide screen: where you are, who is here, what you are doing
+    if(!UI||!UI.side) return; var box=UI.side; if(getComputedStyle(box).display==='none') return; box.textContent='';
+    var p=here(), card=function(title){var c=h('div',{cls:'scard'}); if(title) c.appendChild(h('h3',{text:title})); box.appendChild(c); return c;};
+    var list=function(c,lab,arr){ if(!arr.length) return; var r=h('div',{cls:'srow'}); r.appendChild(h('span',{cls:'slabel',text:lab+'  '})); arr.slice().sort(function(a,b){return short(a).localeCompare(short(b));}).forEach(function(x,i){ if(i) r.appendChild(document.createTextNode(', ')); r.appendChild(ent(label(x),short(x))); }); c.appendChild(r); };
+    var c=card('Where you are');
+    if(!p){c.appendChild(h('div',{cls:'sname',text:'The world'})); list(c,'Places',roots()); if(!roots().length) c.appendChild(h('div',{cls:'slabel',text:'Nothing exists yet. Type go and a name.'}));}
+    else{
+      var trail=[], w=p; while((w=whereOf(w))&&trail.length<5) trail.unshift(w);
+      c.appendChild(h('div',{cls:'sname',text:short(p)}));
+      var meta=h('div',{cls:'srow slabel'}); meta.appendChild(document.createTextNode(p.type+(trail.length?' in ':''))); trail.forEach(function(x,i){ if(i) meta.appendChild(document.createTextNode(' › ')); meta.appendChild(ent(label(x),short(x))); }); c.appendChild(meta);
+      var rt=inRoom(); if(rt){var rr=roomRows(rt); c.appendChild(h('div',{cls:'srow',text:'Room '+(ROOM.r+1)+' of '+rr.length+': '+(String(rr[ROOM.r][rt.name]||'').trim()||'unnamed')}));}
+      var cn=counts(p); var bar=h('div',{cls:'sbar',title:cn[0]+' of '+cn[1]+' answered'}); var fill=h('i'); fill.style.width=(cn[1]?Math.round(cn[0]/cn[1]*100):0)+'%'; bar.appendChild(fill); c.appendChild(bar);
+      c.appendChild(h('div',{cls:'slabel',text:cn[0]+' of '+cn[1]+' answered'}));
+      var all=inside(p), kids=all.filter(function(x){return isPlace(x)&&whereOf(x)===p;}), roads=all.filter(function(x){return isPlace(x)&&whereOf(x)!==p;}), cat=function(k){return all.filter(function(x){return !isPlace(x)&&catOf(BY[x.type])===k;});};
+      var hc=card('Here'), n0=hc.childNodes.length;
+      list(hc,'Places',kids); list(hc,'Roads',roads); list(hc,'People',cat('person')); list(hc,'Creatures',cat('creature')); list(hc,'Quests',cat('quest')); list(hc,'Things',cat('item')); list(hc,'Lore',cat('lore')); list(hc,'Peoples',cat('group'));
+      if(hc.childNodes.length===n0) hc.appendChild(h('div',{cls:'slabel',text:'Nobody and nothing yet.'}));
+      var ru=rumoursAt(p); if(ru.length){var rr2=h('div',{cls:'srow'}); rr2.appendChild(h('span',{cls:'slabel',text:'Rumours  '})); ru.slice(0,6).forEach(function(m,i){ if(i) rr2.appendChild(document.createTextNode(', ')); rr2.appendChild(h('button',{type:'button',cls:'ent k-miss','data-n':m.name,text:m.name})); }); hc.appendChild(rr2);}
+    }
+    var f=FOCUS&&PAGES[FOCUS]; if(f&&f!==p&&started(f)){var fc=card('Looking at'); fc.appendChild(ent(BY[f.type].single?BY[f.type].name:label(f),BY[f.type].single?BY[f.type].name:short(f))); var b=blanks(f).length; fc.appendChild(h('div',{cls:'slabel',text:BY[f.type].name+' · '+(b?b+(b===1?' blank left':' blanks left'):'every blank answered')}));}
+    if(G&&!quiet()){
+      var jc=card('Journal'), l=levelOf2(G.xp), lo=l>1?need(l-1):0, hi=need(l);
+      jc.appendChild(h('div',{cls:'srow',text:titleOf(l)+', level '+l}));
+      var xb=h('div',{cls:'sbar'}), xf=h('i'); xf.style.width=Math.round((G.xp-lo)/(hi-lo)*100)+'%'; xb.appendChild(xf); jc.appendChild(xb); jc.appendChild(h('div',{cls:'slabel',text:G.xp+' of '+hi+' XP'}));
+      var nx=MAIN.filter(function(m){return !G.main[m[0]];})[0];
+      if(nx){var q=h('div',{cls:'squest'}); q.appendChild(paint(h('span'),'◆ '+nx[1])); jc.appendChild(q);}
+      Object.keys(G.side).map(function(k){return G.side[k];}).filter(function(q2){return !p||q2.at===p.id;}).slice(0,5).forEach(function(q2){var d=h('div',{cls:'squest'}); d.appendChild(h('span',{text:'◇ '+q2.text})); d.appendChild(h('span',{cls:'sxp',text:'+'+q2.xp})); jc.appendChild(d);});
+      var bag=G.bag.filter(function(i){return PAGES[i];}); if(bag.length){var sc=card('Satchel'); list(sc,'',bag.map(function(i){return PAGES[i];}));}
+    }
   }
   function journal(){
     var l=levelOf2(G.xp), p=here(), s=streak(); gap(); out('Journal','hd');
@@ -4055,10 +4140,11 @@ var PLAY=(function(){
       UI={inp:inp,chips:h('div',{cls:'pchips',id:'pchips'}),stat:h('p',{cls:'pstat',id:'pstat',text:' '}),tip:h('div',{cls:'ptip',id:'ptip',hidden:'hidden'})};
       var bar=h('div',{cls:'pbar'},UI.tip,UI.chips,h('div',{cls:'pline'},h('span',{cls:'pcaret','aria-hidden':'true',text:'>'}),inp,h('button',{type:'button',cls:'primary',id:'psend',text:'Send',onclick:function(){send(true);}})),UI.stat);
       UI.hud=h('button',{type:'button',cls:'phud',id:'phud','aria-label':'Open your journal',onclick:function(){run('journal',true,true);}});
-      box.appendChild(UI.hud); box.appendChild(LOG); box.appendChild(bar);
+      UI.side=h('aside',{id:'pside','aria-label':'Where you are'}); UI.side.addEventListener('click',tapLog);
+      box.appendChild(UI.hud); box.appendChild(LOG); box.appendChild(bar); box.appendChild(UI.side);
       initGame(); var newDay=G.days.indexOf(today())<0; if(newDay){G.days.push(today()); if(G.days.length>400) G.days.shift(); saveGame();}
       LOG.addEventListener('click',tapLog); applySize();
-      window.addEventListener('resize',fit);
+      window.addEventListener('resize',function(){fit(); side();});
       window.addEventListener('pagehide',keepNow); document.addEventListener('visibilitychange',function(){ if(document.hidden) keepNow(); });
       var old=store.get('rpgwiki-playlog','');
       if(old){
@@ -4078,7 +4164,8 @@ var PLAY=(function(){
         look();
       }
     }
-    hud(); chips(); fit(); setTimeout(fit,60);
+    hud(); side(); chips(); fit(); setTimeout(fit,60);
+    if(window.matchMedia&&matchMedia('(pointer:fine)').matches) setTimeout(function(){ if(!$('play').hidden) UI.inp.focus(); },80);
   }
   return {render:render,cat:catOfName,dirty:dirty,run:run,fit:fit};
 })();
@@ -4437,7 +4524,12 @@ showHome();
 if(last&&PAGES[last]&&BY[PAGES[last].type]) openPage(last,PAGES[last].type);
 if(window.claude&&typeof window.claude.use==='function'){
   window.claude.use('downloads').then(function(d){ if(d){downloads=d; if(cur) renderStep(true);} },function(){});
-  window.claude.use('vault').then(function(v){ if(v){vault=v; if(vaultOn()) syncVault(); if(cur) renderStep(true); else show(STACK[STACK.length-1]);} },function(){});
+  document.addEventListener('keydown',function(e){
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&/^[1-5]$/.test(e.key)){var tb=$('tab-'+['build','wiki','play','new','tools'][e.key-1]); if(tb){e.preventDefault(); tb.click();} return;}
+  var pin=$('pin'), ae=document.activeElement;
+  if(pin&&!$('play').hidden&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.length===1&&!(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) pin.focus();
+});
+window.claude.use('vault').then(function(v){ if(v){vault=v; if(vaultOn()) syncVault(); if(cur) renderStep(true); else show(STACK[STACK.length-1]);} },function(){});
   window.claude.use('sample').then(function(s){ if(s){sample=s; if(cur) renderStep(true);} },function(){});
 }
 })();
