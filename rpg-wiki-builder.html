@@ -1114,8 +1114,16 @@ function show(d){
   }
   if(d.v==='edit'){ if(!PAGES[d.id]) return goBack(); if(cur&&cur.id!==d.id) leaveEdit(); startEdit(d); arrive(); return; }
   leaveEdit();
-  if(d.v==='read'){ if(!PAGES[d.id]) return goBack(); setView('read'); renderRead(PAGES[d.id]); }
-  else if(d.v==='note'){setView('read'); renderNote(d.path);}
+  if(d.v==='read'||d.v==='note'){   // a page that cannot be drawn says so, instead of showing nothing
+    if(d.v==='read'&&!PAGES[d.id]) return goBack();
+    setView('read');
+    try{ if(d.v==='read') renderRead(PAGES[d.id]); else renderNote(d.path); }
+    catch(err){
+      var rb=$('readbody'); rb.textContent='';
+      rb.appendChild(h('section',{cls:'card'},h('h2',{text:'This page could not be shown'}),h('p',{cls:'hint',text:'Nothing is lost; the note itself is untouched. The reason was: '+(err&&err.message||err)}),
+        d.v==='read'?h('button',{type:'button',cls:'primary',text:'Open it in the form instead',onclick:function(){openPage(d.id,PAGES[d.id].type);}}):null));
+    }
+  }
   else if(d.v==='wiki'){setView('wiki'); renderWiki(d);}
   else if(d.v==='loose'){setView('loose'); renderLoose();}
   else if(d.v==='make'){setView('loose'); renderMake(d);}
@@ -1962,7 +1970,8 @@ function renderRead(p){
     var toc=h('details',{cls:'toc'},h('summary',{text:'Contents'})), ol2=h('ol',{});
     heads.forEach(function(x){ol2.appendChild(h('li',{},h('button',{type:'button',cls:'inl',text:x[0],onclick:function(){var el=$(x[1]); if(el) el.scrollIntoView({block:'start'});}})));});
     toc.appendChild(ol2);
-    var first=art.querySelector('section h2'); if(first) art.insertBefore(toc,first.parentNode);
+    var first=art.querySelector('section h2'), at=first; while(at&&at.parentNode!==art) at=at.parentNode;   // the heading may sit inside a row with its Edit button
+    if(at) art.insertBefore(toc,at); else art.appendChild(toc);
   }
   if(String(s.extra||'').trim()) markdown(art,s.extra);
   var blank=[]; t.sections.forEach(function(S,si){ if(!sectionFilled(S,(s.vals||{})[si]||{})&&!String((s.more||{})[si]||'').trim()) blank.push([si,(!t.single&&si===0)?'The essentials':(S.title||t.name)]); });
