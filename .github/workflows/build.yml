@@ -3,6 +3,14 @@
 name: Build apps
 on:
   push:
+    paths:
+      - 'src/**'
+      - 'desktop/**'
+      - 'android/**'
+      - 'tests/**'
+      - 'build.js'
+      - 'icon.png'
+      - '.github/workflows/**'
   workflow_dispatch:
 permissions:
   contents: write
@@ -385,16 +393,20 @@ jobs:
 
               private void walk(Uri t, String id, String prefix, int depth, JSONArray out) {
                   if (depth > 10) return;
+                  // read this folder completely, then go into its folders one at a time: some phones answer wrongly while another listing is still open
+                  java.util.ArrayList<String[]> dirs = new java.util.ArrayList<>();
                   Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(t, id);
                   try (Cursor c = getContentResolver().query(kids, new String[]{Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE}, null, null, null)) {
                       while (c != null && c.moveToNext()) {
                           String name = c.getString(1);
                           if (name == null || name.startsWith(".")) continue;
-                          if (Document.MIME_TYPE_DIR.equals(c.getString(2))) {
-                                  walk(t, c.getString(0), prefix + name + "/", depth + 1, out);
-                          } else if (syncs(name)) out.put(prefix + name);
+                          if (Document.MIME_TYPE_DIR.equals(c.getString(2))) dirs.add(new String[]{c.getString(0), name});
+                          else if (syncs(name)) out.put(prefix + name);
                       }
                   } catch (Exception e) {}
+                  for (String[] d : dirs) {
+                      try { walk(t, d[0], prefix + d[1] + "/", depth + 1, out); } catch (Exception e) {}
+                  }
               }
 
               private void saveDone(boolean ok) {

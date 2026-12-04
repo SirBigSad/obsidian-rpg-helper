@@ -1402,7 +1402,7 @@ function ghSync(opts){
   syncBusy=true;
   var vid=(ownStore()?'own:':'folder:')+vault.name(), base=(SYNC.vault===vid&&SYNC.base)||{}, head=null, treeSha=null, remote={}, local, plan, res={pulled:0,pushed:0,removedHere:0,removedThere:0,conflicts:[],failed:[]};
   var done=function(r){syncBusy=false; return r;};
-  var step=(SYNC.branch?Promise.resolve():ghApi('GET','').then(function(r){SYNC.branch=r.default_branch||'main'; saveSync();}))
+  var step=ghApi('GET','').then(function(r){SYNC.branch=SYNC.branch||r.default_branch||'main'; SYNC.isPublic=r.private===false; if(opts.connecting&&SYNC.isPublic&&!opts.publicOk){var ep=new Error('public'); ep.ask='public'; throw ep;}})
   .then(function(){return ghApi('GET','/git/ref/heads/'+encodeURIComponent(SYNC.branch)).then(function(r){head=r.object.sha;},function(e){ if(e.status===404||e.status===409) head=null; else throw e; });})
   .then(function(){   // an empty repository cannot take a commit through this door: give it its first file
     if(head) return;
@@ -1413,6 +1413,8 @@ function ghSync(opts){
   .then(function(c){treeSha=c.tree.sha; return ghApi('GET','/git/trees/'+treeSha+'?recursive=1');})
   .then(function(t){
     if(t.truncated) throw new Error('the repository is too large to read in one go');
+    SYNC.appRepo=(t.tree||[]).some(function(e){return e.path==='src/app-shim.js'||e.path==='.github/workflows/build.yml';});
+    if(opts.connecting&&SYNC.appRepo){var ea=new Error('app'); ea.ask='app'; throw ea;}
     (t.tree||[]).forEach(function(e){ if(e.type==='blob'&&syncable(e.path)) remote[e.path]=e.sha; });
     res.flush=flushPages(); local=localFiles(); var L={}; Object.keys(local).forEach(function(p){L[p]=local[p].sha;});
     plan=syncPlan(L,remote,base);
@@ -1466,13 +1468,15 @@ function ghSync(opts){
     res.failed.forEach(function(p){ if(base[p]) nb[p]=base[p]; });
     var notes=Object.keys(nb).filter(function(p){return /\.md$/i.test(p);}).length;
     SYNC.base=nb; SYNC.vault=vid; SYNC.last=Date.now(); SYNC.count=notes; saveSync(); syncDirty=false;
-    syncInfo={notes:notes,files:Object.keys(nb).length,failed:res.failed.slice(),blocked:(res.flush&&res.flush.blocked)||[],flushed:(res.flush&&res.flush.saved)||0};
+    var folders={}; Object.keys(nb).forEach(function(p){ if(/\.md$/i.test(p)){var f=p.indexOf('/')<0?'(top)':p.split('/').slice(0,-1).join('/'); folders[f]=(folders[f]||0)+1;} });
+    syncInfo={folders:folders,notes:notes,files:Object.keys(nb).length,failed:res.failed.slice(),blocked:(res.flush&&res.flush.blocked)||[],flushed:(res.flush&&res.flush.saved)||0};
     if(res.pulled||res.removedHere){syncVault(); savePages(); if(typeof PLAY!=='undefined') PLAY.dirty();}
     return done(res);
   });
   return step.catch(function(e){
     if(e&&e.confirm) return done({confirm:e.confirm});
-    if(e&&e.status===422&&!opts.again){syncBusy=false; return ghSync({force:opts.force,quiet:opts.quiet,again:true});}   // the other device synced a moment ago: go round again
+    if(e&&e.ask) return done({ask:e.ask});
+    if(e&&e.status===422&&!opts.again){syncBusy=false; return ghSync({force:opts.force,quiet:opts.quiet,connecting:opts.connecting,publicOk:opts.publicOk,again:true});}   // the other device synced a moment ago: go round again
     return done({error:syncWhy(e),status:e&&e.status});
   });
 }
@@ -1481,6 +1485,7 @@ function syncSummary(r){
   if(r.busy) return 'A sync is already running.';
   if(r.error) return r.error;
   if(r.confirm) return 'Sync stopped to check with you first.';
+  if(r.ask) return '';
   var b=[]; if(r.pulled) b.push(r.pulled+' brought down'); if(r.pushed) b.push(r.pushed+' sent up'); if(r.removedHere) b.push(r.removedHere+' removed here'); if(r.removedThere) b.push(r.removedThere+' removed on GitHub');
   var s=b.length?'Synced: '+b.join(', ')+'.':'Synced. Everything was already the same.';
   if(r.flush&&r.flush.saved) s+=' '+r.flush.saved+(r.flush.saved===1?' page that was':' pages that were')+' only in the app '+(r.flush.saved===1?'is':'are')+' now saved and included.';
@@ -1532,18 +1537,31 @@ function storageBox(){   // where the world is kept, and sharing it between devi
     sec.appendChild(h('button',{type:'button',cls:'primary',id:'syncconnect',text:'Connect and sync',onclick:function(){
       var m=/(?:github\.com[/:])?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(repo.value.trim()), tk=tok.value.trim();
       if(!m||!tk){$('syncmsg').textContent='Both are needed: the repository as name/repository, and the token.'; return;}
-      SYNC={repo:m[1]+'/'+m[2],token:tk,auto:true,base:{}}; $('syncmsg').textContent='Connecting…';
-      ghSync({}).then(function(r){
-        if(r.error&&(r.status===401||r.status===403||r.status===404||r.status===0)){var why=r.error; SYNC=null; store.set('rpgwiki-sync',null); syncNote=why; show(null); return;}
-        saveSync(); syncAsk=r.confirm||null; syncNote=syncSummary(r); show(null);
-      });
+      var go=function(publicOk){
+        SYNC={repo:m[1]+'/'+m[2],token:tk,auto:true,base:{}}; $('syncmsg').textContent='Connecting…';
+        ghSync({connecting:true,publicOk:publicOk}).then(function(r){
+          if(r.ask==='app'){SYNC=null; store.set('rpgwiki-sync',null); syncNote='That is the repository the app itself is built from. Your world needs a repository of its own: make a new private one and use that.'; show(null); return;}
+          if(r.ask==='public'){
+            SYNC=null; var msg=$('syncmsg'); msg.className='warnline'; msg.textContent='That repository is public: anyone on the internet could read your world. A private repository is the safe choice.';
+            if(!$('syncpublic')) msg.parentNode.insertBefore(h('button',{type:'button',id:'syncpublic',text:'Use it anyway',onclick:function(){go(true);}}),msg.nextSibling);
+            return;
+          }
+          if(r.error&&(r.status===401||r.status===403||r.status===404||r.status===0)){var why=r.error; SYNC=null; store.set('rpgwiki-sync',null); syncNote=why; show(null); return;}
+          saveSync(); syncAsk=r.confirm||null; syncNote=syncSummary(r); show(null);
+        });
+      };
+      go(false);
     }}));
   }else{
+    if(SYNC.appRepo||SYNC.isPublic){
+      sec.appendChild(h('p',{cls:'warnline',id:'syncwarn',text:(SYNC.appRepo?'You are syncing into the repository the app is built from, and it is public. Your notes are mixed in with the app\'s files and anyone can read them. ':'This repository is public: anyone can read your world. ')+'To move: make a new private repository, then on each device choose Stop syncing below and connect the new one. Nothing is lost; each device sends up its full copy.'}));
+    }
     sec.appendChild(h('p',{cls:'hint',id:'syncstate',text:'With '+SYNC.repo+(SYNC.last?' · last synced '+ago(SYNC.last)+' · '+(SYNC.count||0)+' notes':' · not synced yet')}));
     if(syncInfo&&(syncInfo.failed.length||syncInfo.blocked.length)){
       var stuck=h('div',{cls:'warnline',id:'syncstuck'}); stuck.appendChild(document.createTextNode('Not synced yet: '+syncInfo.failed.concat(syncInfo.blocked).slice(0,8).map(function(x){return baseName(x);}).join(', ')+(syncInfo.failed.length+syncInfo.blocked.length>8?' and more':'')+'. '+(syncInfo.failed.length?'A name this device cannot write (for example one containing : ? * or ") is the usual cause; rename the page on the other device. ':'')+(syncInfo.blocked.length?'Where a different note already has the name, rename one of the two.':'')));
       sec.appendChild(stuck);
     }
+    if(syncInfo&&syncInfo.folders){var fk=Object.keys(syncInfo.folders).sort(); sec.appendChild(h('p',{cls:'hint',id:'syncfolders',text:'In sync now: '+syncInfo.notes+' notes in '+fk.length+' folders ('+fk.slice(0,40).map(function(f){return f.split('/').pop()+' '+syncInfo.folders[f];}).join(', ')+').'}));}
     if(syncNote) sec.appendChild(h('p',{id:'syncmsg',cls:/stopped|not accept|not allowed|could not|No connection/.test(syncNote)?'warnline':'hint',text:syncNote}));
     if(syncAsk){
       sec.appendChild(h('p',{cls:'warnline',text:'This sync would remove '+(syncAsk.here?syncAsk.here+' notes from this device':'')+(syncAsk.here&&syncAsk.there?' and ':'')+(syncAsk.there?syncAsk.there+' notes from GitHub':'')+', because they were deleted on the other side. Removed notes here go to the .trash folder; on GitHub they stay in the history.'}));
