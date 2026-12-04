@@ -2,6 +2,8 @@
 
 Fills out the **RPG World Wiki** Obsidian vault one small step at a time. Pick a page, answer a few questions, tap **Copy page**, paste it into Obsidian. Works offline.
 
+**Three ways to run it, all the same page:** the Claude artifact, the Android app (`RPGWikiBuilder.apk`) and the Windows app (`RPGWikiBuilder-Setup.exe` to install, or `RPGWikiBuilder.exe` to run without installing). All three are under Releases. The phone and PC apps read and write your vault folder directly; point both at the same synced vault and they share everything.
+
 - A **Next step** card always suggests one thing to do, in a sensible order.
 - **57 forms**: every template in the vault (zones, races, factions, quests, dungeons, raids, bosses, weapons, classes and so on) and every one-off page (Game Overview, World Overview, Magic and the rule pages under Systems).
 - A new page is a name and a few short answers. Everything else sits under **Go deeper** and is optional.
@@ -44,3 +46,9 @@ Open **Releases**, tap `RPGWikiBuilder.apk`, then open it to install. A newer bu
 - `node build.js` combines the two into `rpg-wiki-builder.html`, the single file the APK is built from. You can also open it in any browser.
 - `.github/workflows/build.yml` builds `RPGWikiBuilder.apk` and posts it under **Releases** on every push.
 - `tests/check.js` runs before every build. Run: `node tests/check.js`
+
+## The Windows app
+
+`desktop/` is a small Electron shell: `main.js` opens one window on the built page, `preload.js` gives the page `window.Android` (the same bridge the phone app has) and `vault-fs.js` is that bridge on the PC's file system. It cannot read or write outside the vault folder you pick. `node tests/desktop.js` checks the bridge against a real temporary folder. The build opens the real window against a throwaway vault and uses it (`electron . --smoke`) before packaging.
+
+Keys: Alt+Left or the mouse back button goes back, Ctrl + and Ctrl - zoom, Ctrl 0 resets, F11 is full screen. The app is not code-signed, so Windows shows a "Windows protected your PC" notice the first time: More info, then Run anyway.

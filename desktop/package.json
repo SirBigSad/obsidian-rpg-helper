@@ -1,0 +1,28 @@
+{
+  "name": "rpg-wiki-builder",
+  "productName": "RPG Wiki Builder",
+  "version": "1.0.0",
+  "description": "Fill your text RPG's Obsidian vault by playing through it.",
+  "author": "SirBigSad",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron . --smoke",
+    "dist": "electron-builder --win portable nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.sirbigsad.rpgwikibuilder",
+    "productName": "RPG Wiki Builder",
+    "files": ["main.js", "preload.js", "vault-fs.js", "icon.png", "app/**"],
+    "directories": {"output": "dist"},
+    "win": {"icon": "icon.png", "target": ["portable", "nsis"]},
+    "portable": {"artifactName": "RPGWikiBuilder.exe"},
+    "nsis": {"artifactName": "RPGWikiBuilder-Setup.exe", "oneClick": true, "perMachine": false, "shortcutName": "RPG Wiki Builder"}
+  }
+}

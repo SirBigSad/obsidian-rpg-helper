@@ -198,6 +198,7 @@ button.cmd{display:inline;font:inherit;border:1px solid var(--line);background:v
 .pbar{display:flex;flex-direction:column;gap:6px;position:relative}
 .pchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
 .pchips::-webkit-scrollbar{display:none}
+@media (min-width:700px){.pchips{flex-wrap:wrap;overflow:visible}}
 .pchips button.sug{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .pchips button{flex:none;min-height:34px;padding:2px 12px;font-weight:500;font-size:.84rem;border-radius:99px;background:var(--accent-soft);border-color:transparent;color:var(--text);font-family:var(--mono)}
 .pline{display:flex;gap:8px;align-items:flex-end}
@@ -1424,7 +1425,7 @@ function renderWiki(d){
       later.forEach(function(f){oc.appendChild(row(f.name,'Templates and views',f.count));});
       box.appendChild(oc);
     }
-    if(!vaultOn()) box.appendChild(h('p',{cls:'hint',text:vault?'Connect your vault on Home to see every note in it here.':'This shows the pages written here. The phone app can also show every note in your vault.'}));
+    if(!vaultOn()) box.appendChild(h('p',{cls:'hint',text:vault?'Connect your vault on Home to see every note in it here.':'This shows the pages written here. The phone and PC apps can also show every note in your vault.'}));
     return;
   }
   if(T2) box.appendChild(h('div',{cls:'btnrow'},h('button',{type:'button',cls:'primary',id:'newhere',text:'New '+lower(T2.name),onclick:function(){newOf(T2.name);}}),

@@ -1,6 +1,6 @@
 # Builds RPG Wiki Builder into an Android app (APK).
 # Every push builds rpg-wiki-builder.html, checks it, builds a new APK and posts it under "Releases".
-name: Build APK
+name: Build apps
 on:
   push:
   workflow_dispatch:
@@ -415,5 +415,51 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: RPG Wiki Builder build ${{ github.run_number }}
-          body: Tap RPGWikiBuilder.apk below to download it, then open it to install. Updates install over the old version and keep your pages.
+          body: "Phone: tap RPGWikiBuilder.apk to download it, then open it to install. PC (Windows): download RPGWikiBuilder-Setup.exe to install it, or RPGWikiBuilder.exe to run it without installing. Updates install over the old version and keep your pages."
           files: RPGWikiBuilder.apk
+
+  windows:
+    runs-on: windows-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build the page and check the PC vault bridge
+        shell: bash
+        run: |
+          node build.js
+          node tests/desktop.js
+          mkdir -p desktop/app
+          sed "s/__BUILD__/${GITHUB_RUN_NUMBER}/" rpg-wiki-builder.html > desktop/app/index.html
+      - name: Install Electron
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm pkg set version="1.0.${GITHUB_RUN_NUMBER}"
+          npm install --no-audit --no-fund
+      - name: Open the real window against a throwaway vault and use it
+        working-directory: desktop
+        shell: bash
+        run: |
+          V="$RUNNER_TEMP/smoke-vault"
+          mkdir -p "$V/1 World/Zones"
+          printf -- '---\ntype: zone\nstatus: Idea\n---\n# Mistfen\n\n## At a glance\n- **Name and epithet:** Mistfen, the drowned shore\n' > "$V/1 World/Zones/Mistfen.md"
+          RPG_SMOKE_VAULT="$(cygpath -w "$V")" npx electron . --smoke
+      - name: Package for Windows
+        working-directory: desktop
+        run: npx electron-builder --win portable nsis --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RPGWikiBuilder-windows
+          path: |
+            desktop/dist/RPGWikiBuilder.exe
+            desktop/dist/RPGWikiBuilder-Setup.exe
+      - name: Add it to the same release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          files: |
+            desktop/dist/RPGWikiBuilder.exe
+            desktop/dist/RPGWikiBuilder-Setup.exe
