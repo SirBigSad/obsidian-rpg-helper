@@ -9,6 +9,7 @@ ok('writes a note, making its folders',B.writeVaultFile('1 World/Zones/Mistfen.m
 ok('reads it back',B.readVaultFile('1 World/Zones/Mistfen.md')==='1---\nstatus: Idea\n---\n# Mistfen\n');
 ok('a missing note reads as 0',B.readVaultFile('1 World/Zones/Nope.md')==='0');
 fs.mkdirSync(path.join(dir,'.obsidian')); fs.writeFileSync(path.join(dir,'.obsidian','x.md'),'x'); fs.writeFileSync(path.join(dir,'readme.txt'),'x'); fs.writeFileSync(path.join(dir,'Loose.md'),'\uFEFFhello');
+fs.mkdirSync(path.join(dir,'Meta','Views'),{recursive:true}); fs.writeFileSync(path.join(dir,'Meta','Views','Zones.base'),'views: []'); ok('lists table views too, so they can sync',JSON.parse(B.listVault()).indexOf('Meta/Views/Zones.base')>=0&&B.deleteVaultFile('Meta/Views/Zones.base'));
 ok('lists every note with forward slashes, skipping hidden folders and other files',B.listVault()===JSON.stringify(['1 World/Zones/Mistfen.md','Loose.md']),B.listVault());
 ok('strips a byte-order mark',B.readVaultFile('Loose.md')==='1hello');
 ok('writes into .trash without listing it',B.writeVaultFile('.trash/Old.md','x')&&JSON.parse(B.listVault()).length===2);

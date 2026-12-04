@@ -264,7 +264,7 @@ jobs:
                       @JavascriptInterface
                       public boolean deleteVaultFile(String path) {
                           Uri t = tree();
-                          if (path == null || !path.toLowerCase().endsWith(".md")) return false;
+                          if (path == null || !syncs(path)) return false;
                           if (t == null) { java.io.File f = ownFile(path); return f != null && f.isFile() && f.delete(); }
                           String id = find(t, path, false);
                           if (id == null) return false;
@@ -311,6 +311,11 @@ jobs:
               }
 
               // the chosen vault folder, or null if none is chosen or access was taken away
+              // notes, and the two kinds of Obsidian view file, are what the app lists and may remove
+              private static boolean syncs(String name) {
+                  String n = name.toLowerCase();
+                  return n.endsWith(".md") || n.endsWith(".base") || n.endsWith(".canvas");
+              }
               // ---- the app's own folder, used until you pick one: nothing else needs installing ----
               private java.io.File ownRoot() {
                   java.io.File base = getExternalFilesDir(null);
@@ -335,7 +340,7 @@ jobs:
                       String name = k.getName();
                       if (name.startsWith(".")) continue;
                       if (k.isDirectory()) ownWalk(k, prefix + name + "/", depth + 1, out);
-                      else if (name.toLowerCase().endsWith(".md")) out.put(prefix + name);
+                      else if (syncs(name)) out.put(prefix + name);
                   }
               }
               private Uri tree() {
@@ -379,7 +384,7 @@ jobs:
               }
 
               private void walk(Uri t, String id, String prefix, int depth, JSONArray out) {
-                  if (depth > 5) return;
+                  if (depth > 10) return;
                   Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(t, id);
                   try (Cursor c = getContentResolver().query(kids, new String[]{Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE}, null, null, null)) {
                       while (c != null && c.moveToNext()) {
@@ -387,7 +392,7 @@ jobs:
                           if (name == null || name.startsWith(".")) continue;
                           if (Document.MIME_TYPE_DIR.equals(c.getString(2))) {
                                   walk(t, c.getString(0), prefix + name + "/", depth + 1, out);
-                          } else if (name.toLowerCase().endsWith(".md")) out.put(prefix + name);
+                          } else if (syncs(name)) out.put(prefix + name);
                       }
                   } catch (Exception e) {}
               }

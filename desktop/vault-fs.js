@@ -16,7 +16,7 @@ module.exports=function makeBridge(o){   // o: {fs, path, getRoot(), setRoot(dir
       if(d.name.startsWith('.')) continue;                       // .obsidian, .trash, .git
       const r=rel?rel+'/'+d.name:d.name;
       if(d.isDirectory()) walk(path.join(dir,d.name),r,out,depth+1);
-      else if(d.isFile()&&/\.md$/i.test(d.name)) out.push(r);
+      else if(d.isFile()&&/\.(md|base|canvas)$/i.test(d.name)) out.push(r);
     }
   }
   return {
@@ -27,7 +27,7 @@ module.exports=function makeBridge(o){   // o: {fs, path, getRoot(), setRoot(dir
     listVault(){const root=o.getRoot(), out=[]; if(root) walk(root,'',out,0); return JSON.stringify(out.sort());},
     readVaultFile(rel){const p=inside(rel); if(!p) return '0'; try{return '1'+fs.readFileSync(p,'utf8').replace(/^\uFEFF/,'');}catch(e){return '0';}},
     writeVaultFile(rel,text){
-      const p=inside(rel); if(!p||!/\.(md|json|base)$/i.test(p)) return false;
+      const p=inside(rel); if(!p||!/\.(md|json|base|canvas)$/i.test(p)) return false;
       try{fs.mkdirSync(path.dirname(p),{recursive:true}); const tmp=p+'.rpgtmp'; fs.writeFileSync(tmp,String(text),'utf8'); fs.renameSync(tmp,p); return true;}
       catch(e){try{fs.writeFileSync(p,String(text),'utf8'); return true;}catch(e2){return false;}}
     },
@@ -36,7 +36,7 @@ module.exports=function makeBridge(o){   // o: {fs, path, getRoot(), setRoot(dir
       const to=path.join(path.dirname(p),newName);
       try{ if(!fs.existsSync(p)) return false; if(fs.existsSync(to)&&to.toLowerCase()!==p.toLowerCase()) return false; fs.renameSync(p,to); return true;}catch(e){return false;}
     },
-    deleteVaultFile(rel){const p=inside(rel); if(!p||!/\.md$/i.test(p)) return false; try{fs.unlinkSync(p); return true;}catch(e){return false;}},
+    deleteVaultFile(rel){const p=inside(rel); if(!p||!/\.(md|base|canvas)$/i.test(p)) return false; try{fs.unlinkSync(p); return true;}catch(e){return false;}},
     saveFile(name,mime,text){const ok=!!o.saveFile(String(name),String(text)); o.later(()=>{ if(typeof window!=='undefined'&&window.__saveDone) window.__saveDone(ok); });},
     copyText(text){o.copy(String(text));}
   };
